@@ -24,4 +24,15 @@ jobs:
         run: swift package resolve
 
       - name: Build release configuration
-        run: swift build --configuration release
+        shell: bash
+        run: |
+          set -o pipefail
+          if swift build --configuration release 2>&1 | tee "$RUNNER_TEMP/swift-build.log"; then
+            exit 0
+          fi
+
+          echo "## Swift compiler diagnostics" >> "$GITHUB_STEP_SUMMARY"
+          tail -n 80 "$RUNNER_TEMP/swift-build.log" | tee -a "$GITHUB_STEP_SUMMARY"
+          diagnostics="$(tail -n 40 "$RUNNER_TEMP/swift-build.log" | tr '\n' ' ' | sed 's/%/%25/g; s/\r/%0D/g')"
+          echo "::error title=Swift build diagnostics::$diagnostics"
+          exit 1
