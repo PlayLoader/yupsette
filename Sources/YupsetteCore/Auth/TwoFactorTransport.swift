@@ -109,7 +109,7 @@ public actor TwoFactorTransport {
               let phones = root["trustedPhoneNumbers"] as? [[String: Any]] else {
             throw TwoFactorTransportError.malformedResponse
         }
-        let trustedPhones = phones.compactMap { phone in
+        let trustedPhones: [TrustedPhoneNumber] = phones.compactMap { phone -> TrustedPhoneNumber? in
             guard let number = phone["id"] as? NSNumber else { return nil }
             let masked = phone["numberWithDialCode"] as? String
                 ?? phone["number"] as? String
