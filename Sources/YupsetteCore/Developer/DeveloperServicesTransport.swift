@@ -1,7 +1,6 @@
 import Foundation
 
-/// Low-level Apple Developer Services plist transport. Each mutation is sent
-/// once; callers can decide whether an action is safe to retry.
+/// Apple Developer Services plist transport. Mutations go out once; callers own retries.
 public actor DeveloperServicesTransport {
     private let session: AppleSession
     private let anisetteProvider: any AnisetteProvider

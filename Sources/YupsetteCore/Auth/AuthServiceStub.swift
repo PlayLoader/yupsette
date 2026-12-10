@@ -1,5 +1,4 @@
-/// Explicit no-op implementation for previews and callers that only need the protocols.
-/// Use `FortivaAppleAuthService` to run the concrete authentication flow.
+/// No-op for previews; real sign-in uses `FortivaAppleAuthService`.
 public struct AppleAuthServiceStub: AppleAuthService {
     public init() {}
 

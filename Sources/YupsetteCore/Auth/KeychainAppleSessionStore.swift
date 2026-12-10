@@ -1,8 +1,7 @@
 import Foundation
 import Security
 
-/// Stores the Apple session as a binary property list in the system Keychain.
-/// The session token is never written to a file or logged.
+/// Device-only Keychain storage for Apple sessions; tokens never go to files or logs.
 public actor KeychainAppleSessionStore: AppleSessionStore {
     private let service: String
     private let account: String
@@ -30,8 +29,7 @@ public actor KeychainAppleSessionStore: AppleSessionStore {
         do {
             return try PropertyListDecoder().decode(AppleSession.self, from: data)
         } catch {
-            // Do not silently delete unreadable credentials; surface the issue
-            // so the caller can decide whether to reauthenticate.
+            // Keep unreadable data so the caller can decide whether to sign in again.
             throw AuthCoreError.malformedResponse("Stored Apple session could not be decoded")
         }
     }

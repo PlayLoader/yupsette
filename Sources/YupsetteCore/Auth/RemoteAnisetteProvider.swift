@@ -10,9 +10,8 @@ public enum RemoteAnisetteError: Error, Sendable, Equatable {
     case missingRequiredHeader(String)
 }
 
-/// Fetches anisette values from an app-configured remote JSON endpoint.
-/// Expected response shape is a flat JSON object whose values are strings,
-/// including `X-Apple-I-MD-M`. URLSession keeps its normal TLS validation.
+/// Fetches anisette headers from a remote JSON endpoint. Values must be strings;
+/// URLSession keeps its normal TLS checks.
 public actor RemoteAnisetteProvider: AnisetteProvider {
     private let endpoint: URL
     private let requestHeaders: [String: String]
@@ -46,7 +45,7 @@ public actor RemoteAnisetteProvider: AnisetteProvider {
     }
 
     public func fetch(forceRefresh: Bool = false) async throws -> AnisetteHeaders {
-        // This provider does not cache; every invocation fetches fresh data.
+        // No cache here; every call fetches fresh headers.
         _ = forceRefresh
         var request = URLRequest(url: endpoint)
         request.httpMethod = "GET"
@@ -90,8 +89,7 @@ public actor RemoteAnisetteProvider: AnisetteProvider {
     }
 }
 
-/// Small app-facing API for fetching anisette headers through a configured
-/// provider. Apps can inject their own provider or use a remote JSON endpoint.
+/// App-facing wrapper for a configured anisette provider.
 public actor AnisetteBridge {
     private var provider: any AnisetteProvider
 

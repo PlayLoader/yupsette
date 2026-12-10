@@ -16,8 +16,7 @@ public protocol AnisetteProvider: Sendable {
     func fetch(forceRefresh: Bool) async throws -> AnisetteHeaders
 }
 
-/// Implement with URLSession's normal TLS trust evaluation; never disable
-/// certificate validation for Apple or Anisette requests.
+/// Use URLSession's normal certificate checks for Apple and Anisette calls.
 public protocol GSARequesting: Sendable {
     func request(
         operation: String,

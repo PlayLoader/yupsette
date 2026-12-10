@@ -19,7 +19,7 @@ public enum TwoFactorTransportError: Error, Sendable, Equatable {
     case rejectedCode(Int64?)
 }
 
-/// Trusted-device and SMS operations for GSA two-factor challenges.
+/// GSA trusted-device and SMS calls.
 public actor TwoFactorTransport {
     private let anisetteProvider: any AnisetteProvider
     private let urlSession: URLSession

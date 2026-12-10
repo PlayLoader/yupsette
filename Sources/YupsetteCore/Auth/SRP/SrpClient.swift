@@ -13,8 +13,8 @@ public enum SrpError: Error, Sendable, Equatable {
     case challengeNotProcessed
 }
 
-/// Fortiva-compatible SRP client using Apple GSA's 2048-bit group and
-/// SHA-256/S2K password derivation. Password and proof material are never logged.
+/// Apple's GSA SRP group and SHA-256/S2K setup, following Fortiva.
+/// Don't log the password or proof material.
 public struct SrpClient {
     private static let modulusHex = """
         AC6BDB41324A9A9BF166DE5E1389582FAF72B6651987EE07FC3192943DB56050
@@ -70,7 +70,7 @@ public struct SrpClient {
         self.derivedSessionKey = nil
     }
 
-    /// Processes GSA's `s`, `B`, `i`, and `sp` fields and returns proof M1.
+    /// Feed in GSA's `s`, `B`, and `i`; this returns the client proof.
     public mutating func processChallenge(
         salt: Data,
         serverPublicKey: Data,
@@ -113,8 +113,7 @@ public struct SrpClient {
         let sharedSecret = base.power(exponent, modulus: Self.modulus)
         let sessionKey = Self.sha256(Self.padded(sharedSecret))
 
-        // Fortiva follows srp._pysrp here: hash N and g after padding, then
-        // include the minimal unsigned encodings of A and B in M1.
+        // yeah, this padding order is weird: pad N and g before hashing, then use minimal A and B in M1.
         let hN = Self.sha256(Self.padded(Self.modulus))
         let hG = Self.sha256(Self.padded(Self.generator))
         let hXor = Data(zip(hN, hG).map { $0.0 ^ $0.1 })

@@ -1,4 +1,4 @@
-/// Placeholder for Fortiva-compatible Developer Services requests.
+/// Not wired yet; the Developer Services calls are still TODO.
 public struct DeveloperServiceStub: DeveloperService {
     public init() {}
 

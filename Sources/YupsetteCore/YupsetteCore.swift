@@ -1,2 +1,2 @@
-/// Core authentication and developer-domain contracts for Yupsette.
+/// Yupsette auth and Developer Services types.
 public enum YupsetteCore {}

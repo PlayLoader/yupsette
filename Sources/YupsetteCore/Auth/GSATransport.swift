@@ -35,8 +35,7 @@ public struct GSAConfiguration: Sendable {
     }
 }
 
-/// Builds and sends Fortiva-compatible GSA plist requests. Network requests
-/// are sent once: callers decide whether retrying a specific operation is safe.
+/// Sends GSA plist requests once. Callers decide whether a request is safe to retry.
 public actor GSATransport: GSARequesting {
     private let anisetteProvider: any AnisetteProvider
     private let userID: String

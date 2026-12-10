@@ -1,6 +1,6 @@
 import Foundation
 
-/// Apple ID credentials are transient input. Do not persist or log this value.
+/// Sign-in input. Keep the raw password out of disk storage and logs.
 public struct AppleIDCredentials: Sendable {
     public let appleID: String
     public let password: String
@@ -11,7 +11,7 @@ public struct AppleIDCredentials: Sendable {
     }
 }
 
-/// Auth result returned by Fortiva's GSA/SRP flow.
+/// Result for the GSA/SRP sign-in flow.
 public struct AuthResult: Sendable {
     public let userID: String
     public let authenticated: Bool
@@ -34,8 +34,7 @@ public struct AuthResult: Sendable {
     }
 }
 
-/// Sensitive Apple session material. Keep this in Keychain-backed storage;
-/// never serialize it to a plain JSON file or include it in logs.
+/// Apple session data. Store it in the device-only Keychain.
 public struct AppleSession: Sendable, Codable {
     public let appleID: String
     public let dsid: String

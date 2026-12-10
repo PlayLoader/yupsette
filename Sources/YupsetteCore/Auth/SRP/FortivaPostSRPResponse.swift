@@ -9,7 +9,7 @@ public enum FortivaResponseError: Error, Sendable, Equatable {
     case malformedPropertyList
 }
 
-/// Decrypted fields returned inside Fortiva's encrypted GSA `spd` field.
+/// Decrypted fields from GSA's encrypted `spd` response.
 public struct FortivaPostSRPResponse: Sendable {
     public let status: [String: PropertyListValue]
     public let securePayload: [String: PropertyListValue]

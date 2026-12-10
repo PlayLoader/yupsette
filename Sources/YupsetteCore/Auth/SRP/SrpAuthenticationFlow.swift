@@ -14,8 +14,7 @@ public enum SrpAuthenticationError: Error, Sendable, Equatable {
     case appTokenMissing
 }
 
-/// Result of the two-request GSA SRP exchange. The session key is sensitive
-/// material used by the subsequent authenticated response handling.
+/// Result of GSA init/complete. The session key stays secret for `spd` handling.
 public struct SrpAuthenticationResult: Sendable {
     public let response: [String: PropertyListValue]
     public let sessionKey: Data
@@ -81,8 +80,7 @@ public struct SrpAuthenticationFlow: Sendable {
         return SrpAuthenticationResult(response: completeResponse, sessionKey: sessionKey)
     }
 
-    /// Returns the Xcode app token embedded in `spd`, or requests and decrypts
-    /// it through GSA's `apptokens` operation when it is not embedded.
+    /// Pulls the Xcode token from `spd`, or asks GSA if it is missing.
     public func xcodeAppToken(
         using gsa: any GSARequesting,
         postSRP: FortivaPostSRPResponse

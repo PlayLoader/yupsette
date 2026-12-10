@@ -1,8 +1,7 @@
 import Foundation
 
-/// Coordinates Fortiva SRP, two-factor verification, and device-only session
-/// storage. Pending credentials stay in memory only while a 2FA challenge is
-/// open and are cleared after success or sign-out.
+/// Coordinates SRP, 2FA, and device-only session storage. Pending credentials
+/// stay in memory only while a challenge is open.
 public actor FortivaAppleAuthService: AppleAuthService {
     private struct PendingChallenge {
         let challenge: AuthChallenge
@@ -184,8 +183,7 @@ public actor FortivaAppleAuthService: AppleAuthService {
                 || postSRP.securePayload["au"] != nil
             let alreadySent = statusCode == 409 && !hasExplicitAuthType
             if !alreadySent {
-                // Fortiva continues to the code prompt when Apple's push endpoint
-                // does not acknowledge the request; the code may already be sent.
+                // yeah, Apple's push endpoint can fail to confirm delivery even when the code is on its way.
                 _ = try? await twoFactor.sendTrustedDeviceCode(
                     dsid: dsid,
                     idmsToken: idmsToken,
