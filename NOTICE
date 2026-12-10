@@ -1,0 +1,10 @@
+Yupsette Core includes a Swift port in progress of authentication and Apple Developer Services concepts from Fortiva.
+
+Reference project: https://github.com/lekhanh9/fortiva
+Reference revision: ed553156eac0cce6151f58b4e62fb1ac0bcb8ed1
+Reference license: GNU General Public License v3.0 or later (GPL-3.0-or-later)
+
+This derivative work is distributed under GPL-3.0-or-later. The license text is in LICENSE.
+
+SRP arbitrary-precision arithmetic dependency: BigInt by attaswift, MIT License.
+https://github.com/attaswift/BigInt
