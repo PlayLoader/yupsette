@@ -1,19 +1,18 @@
-import Foundation
 import Combine
+import Foundation
 import UIKit
 import YupsetteCore
 
 @MainActor
 final class LoginViewModel: ObservableObject {
-    @Published var anisetteEndpoint = UserDefaults.standard.string(forKey: "anisetteEndpoint") ?? ""
     @Published private(set) var session: AppleSession?
     @Published private(set) var challenge: AuthChallenge?
     @Published private(set) var isBusy = false
     @Published var errorMessage: String?
-    @Published var needsConfiguration = false
 
     private var authService: (any AppleAuthService)?
     private var sessionStore: KeychainAppleSessionStore?
+    private var configurationError: String?
     private let userID: String
     private let deviceID: String
 
@@ -27,22 +26,18 @@ final class LoginViewModel: ObservableObject {
             userID = newUserID
         }
         deviceID = UIDevice.current.identifierForVendor?.uuidString ?? UUID().uuidString
-        configureService(reportErrors: false)
-        if authService != nil {
-            Task { await restoreSession() }
-        }
-    }
-
-    func saveConfiguration() {
-        errorMessage = nil
-        guard configureService() else { return }
-        UserDefaults.standard.set(anisetteEndpoint, forKey: "anisetteEndpoint")
-        needsConfiguration = false
-        Task { await restoreSession() }
+        let endpoint = defaults.string(forKey: "anisetteEndpoint")
+            ?? (Bundle.main.object(forInfoDictionaryKey: "AnisetteEndpoint") as? String)
+            ?? ""
+        configureService(endpoint: endpoint)
+        if authService != nil { Task { await restoreSession() } }
     }
 
     func signIn(appleID: String, password: String) {
-        guard let authService else { return }
+        guard let authService else {
+            errorMessage = configurationError ?? "Anisette provider is not configured in the app."
+            return
+        }
         errorMessage = nil
         isBusy = true
         Task {
@@ -78,35 +73,13 @@ final class LoginViewModel: ObservableObject {
     func cancelChallenge() {
         challenge = nil
         errorMessage = nil
-        Task { await authService?.signOut() }
+        Task { try? await authService?.signOut() }
     }
 
-    func signOut() async {
-        do {
-            try await authService?.signOut()
-            session = nil
-            challenge = nil
-            errorMessage = nil
-        } catch {
-            errorMessage = Self.message(for: error)
-        }
-    }
-
-    private func restoreSession() async {
-        do {
-            let saved = try await sessionStore?.load()
-            if let saved, !saved.isExpired { session = saved }
-        } catch {
-            errorMessage = Self.message(for: error)
-        }
-    }
-
-    @discardableResult
-    private func configureService(reportErrors: Bool = true) -> Bool {
-        guard let endpoint = URL(string: anisetteEndpoint.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-            needsConfiguration = true
-            if reportErrors { errorMessage = "Enter a valid HTTPS Anisette endpoint." }
-            return false
+    private func configureService(endpoint endpointString: String) {
+        guard let endpoint = URL(string: endpointString.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            configurationError = "Set an HTTPS AnisetteEndpoint in the app Info.plist."
+            return
         }
         do {
             let anisette = try RemoteAnisetteProvider(endpoint: endpoint)
@@ -122,12 +95,17 @@ final class LoginViewModel: ObservableObject {
                 userID: userID,
                 deviceID: deviceID
             )
-            needsConfiguration = false
-            return true
         } catch {
-            needsConfiguration = true
-            if reportErrors { errorMessage = "Anisette endpoint must use HTTPS and have a valid host." }
-            return false
+            configurationError = "AnisetteEndpoint must be a valid HTTPS URL."
+        }
+    }
+
+    private func restoreSession() async {
+        do {
+            let saved = try await sessionStore?.load()
+            if let saved, !saved.isExpired { session = saved }
+        } catch {
+            errorMessage = Self.message(for: error)
         }
     }
 
@@ -142,7 +120,8 @@ final class LoginViewModel: ObservableObject {
             return "Anisette data is unavailable. Check your provider and try again."
         case AuthCoreError.sessionExpired:
             return "Your session expired. Sign in again."
-        default: return error.localizedDescription
+        default:
+            return error.localizedDescription
         }
     }
 }

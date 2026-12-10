@@ -31,6 +31,6 @@ Fortiva is licensed under GPL-3.0-or-later. See [NOTICE](NOTICE) and [LICENSE](L
 
 ## SwiftUI login app
 
-`YupsetteLogin/YupsetteLogin.xcodeproj` contains a small iOS app that uses this package for Apple ID sign-in, trusted-device/SMS verification, and Keychain-backed sessions. On first launch, enter an HTTPS Anisette endpoint that returns a JSON object of string headers, including `X-Apple-I-MD-M`.
+`YupsetteLogin/YupsetteLogin.xcodeproj` contains a minimal black iOS login app that uses this package for Apple ID sign-in, trusted-device/SMS verification, and Keychain-backed sessions. Set the `AnisetteEndpoint` Info.plist build setting to an HTTPS endpoint that returns string headers, including `X-Apple-I-MD-M`.
 
 Build it in Xcode with the `YupsetteLogin` scheme, or run `xcodebuild -project YupsetteLogin/YupsetteLogin.xcodeproj -scheme YupsetteLogin -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build` on macOS.
