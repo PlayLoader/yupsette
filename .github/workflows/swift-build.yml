@@ -40,5 +40,22 @@ jobs:
           echo "::error title=Swift build diagnostics::$diagnostics"
           exit 1
 
+      - name: Inspect Xcode project
+        run: xcodebuild -list -project YupsetteLogin/YupsetteLogin.xcodeproj
+
+      - name: Resolve Xcode package dependencies
+        run: xcodebuild -resolvePackageDependencies -project YupsetteLogin/YupsetteLogin.xcodeproj -scheme YupsetteLogin
+
       - name: Build SwiftUI app for iOS Simulator
-        run: xcodebuild -project YupsetteLogin/YupsetteLogin.xcodeproj -scheme YupsetteLogin -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+        shell: bash
+        run: |
+          set -o pipefail
+          if xcodebuild -project YupsetteLogin/YupsetteLogin.xcodeproj -scheme YupsetteLogin -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build 2>&1 | tee "$RUNNER_TEMP/ios-app-build.log"; then
+            exit 0
+          fi
+
+          echo "## iOS Simulator build diagnostics" >> "$GITHUB_STEP_SUMMARY"
+          tail -n 100 "$RUNNER_TEMP/ios-app-build.log" | tee -a "$GITHUB_STEP_SUMMARY"
+          diagnostics="$(tail -n 50 "$RUNNER_TEMP/ios-app-build.log" | tr '\n' ' ' | sed 's/%/%25/g; s/\r/%0D/g')"
+          echo "::error title=iOS Simulator build diagnostics::$diagnostics"
+          exit 1
