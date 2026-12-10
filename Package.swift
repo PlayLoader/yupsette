@@ -17,6 +17,10 @@ let package = Package(
         .target(
             name: "YupsetteCore",
             dependencies: [.product(name: "BigInt", package: "BigInt")]
+        ),
+        .testTarget(
+            name: "YupsetteCoreTests",
+            dependencies: ["YupsetteCore"]
         )
     ]
 )
