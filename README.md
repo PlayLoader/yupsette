@@ -28,3 +28,9 @@ The bridge requires `X-Apple-I-MD-M`, limits the response size, and keeps normal
 BigInt is MIT licensed and handles the large integers. Auth protocol details come from Fortiva.
 
 Fortiva is licensed under GPL-3.0-or-later. See [NOTICE](NOTICE) and [LICENSE](LICENSE) for attribution and license terms that apply to this port.
+
+## SwiftUI login app
+
+`YupsetteLogin/YupsetteLogin.xcodeproj` contains a small iOS app that uses this package for Apple ID sign-in, trusted-device/SMS verification, and Keychain-backed sessions. On first launch, enter an HTTPS Anisette endpoint that returns a JSON object of string headers, including `X-Apple-I-MD-M`.
+
+Build it in Xcode with the `YupsetteLogin` scheme, or run `xcodebuild -project YupsetteLogin/YupsetteLogin.xcodeproj -scheme YupsetteLogin -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build` on macOS.

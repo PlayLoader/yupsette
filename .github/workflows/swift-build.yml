@@ -2,7 +2,7 @@ name: Swift Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feature/**"]
   pull_request:
   workflow_dispatch:
 
@@ -39,3 +39,6 @@ jobs:
           diagnostics="$(tail -n 40 "$RUNNER_TEMP/swift-build.log" | tr '\n' ' ' | sed 's/%/%25/g; s/\r/%0D/g')"
           echo "::error title=Swift build diagnostics::$diagnostics"
           exit 1
+
+      - name: Build SwiftUI app for iOS Simulator
+        run: xcodebuild -project YupsetteLogin/YupsetteLogin.xcodeproj -scheme YupsetteLogin -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
