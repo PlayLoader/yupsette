@@ -214,6 +214,19 @@ final class LoginViewModel: ObservableObject {
                 return "Apple rejected the verification code."
             }
         }
+        if let error = error as? SrpAuthenticationError {
+            switch error {
+            case .serverRejected(let code, let detail):
+                return detail.map { "Apple sign-in rejected the request (\(code)): \($0)" }
+                    ?? "Apple sign-in rejected the request (\(code))."
+            case .serverProofRejected:
+                return "Apple's SRP proof did not match. Check the Apple ID and password, then try again."
+            case .serverProofMissing:
+                return "Apple's sign-in response did not include the SRP proof."
+            default:
+                return "Apple sign-in could not complete SRP authentication: \(error)."
+            }
+        }
         if let error = error as? URLError {
             return "Network error (\(error.code.rawValue)): \(error.localizedDescription)"
         }

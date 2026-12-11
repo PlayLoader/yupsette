@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import os
 
 public enum SrpAuthenticationError: Error, Sendable, Equatable {
     case missingField(String)
@@ -7,6 +8,7 @@ public enum SrpAuthenticationError: Error, Sendable, Equatable {
     case invalidIterationCount
     case serverProofMissing
     case serverProofRejected
+    case serverRejected(Int64, String?)
     case missingAppTokenMaterial
     case appTokenRejected(Int64)
     case invalidEncryptedAppToken
@@ -26,6 +28,8 @@ public struct SrpAuthenticationResult: Sendable {
 }
 
 public struct SrpAuthenticationFlow: Sendable {
+    private static let logger = Logger(subsystem: "com.playloader.yupsette", category: "SRP")
+
     public init() {}
 
     public func authenticate(
@@ -33,6 +37,7 @@ public struct SrpAuthenticationFlow: Sendable {
         appleID: String,
         password: String
     ) async throws -> SrpAuthenticationResult {
+        Self.logger.notice("SRP sign-in started")
         var srp = try SrpClient(username: appleID, password: password)
         let initResponse = try await gsa.request(
             operation: "init",
@@ -42,6 +47,8 @@ public struct SrpAuthenticationFlow: Sendable {
                 "u": .string(appleID)
             ]
         )
+        Self.logStatus("init", response: initResponse)
+        try Self.rejectIfNeeded(initResponse)
 
         let passwordProtocol = try requiredString(initResponse["sp"], field: "sp")
         let salt = try requiredData(initResponse["s"], field: "s")
@@ -51,12 +58,14 @@ public struct SrpAuthenticationFlow: Sendable {
             throw SrpAuthenticationError.invalidIterationCount
         }
         let challenge = try requiredStringOrBase64(initResponse["c"], field: "c")
+        Self.logger.info("SRP challenge received: protocol=\(passwordProtocol, privacy: .public), iterations=\(iterations), saltBytes=\(salt.count), serverKeyBytes=\(serverPublicKey.count)")
         let M1 = try srp.processChallenge(
             salt: salt,
             serverPublicKey: serverPublicKey,
             iterations: iterationCount,
             passwordProtocol: passwordProtocol
         )
+        Self.logger.debug("SRP client proof computed; proof bytes=\(M1.count)")
 
         let completeResponse = try await gsa.request(
             operation: "complete",
@@ -66,18 +75,57 @@ public struct SrpAuthenticationFlow: Sendable {
                 "u": .string(appleID)
             ]
         )
+        Self.logStatus("complete", response: completeResponse)
+        // GSA can return an error Status together with placeholder proof fields.
+        // Surface Apple's actual rejection instead of mislabeling it as bad M2.
+        try Self.rejectIfNeeded(completeResponse)
 
         guard let serverProof = try optionalData(completeResponse["M2"], field: "M2") else {
+            Self.logger.error("SRP complete response is missing M2")
             throw SrpAuthenticationError.serverProofMissing
         }
         guard try srp.verifyServerProof(serverProof) else {
+            Self.logger.error("SRP server proof verification failed; received bytes=\(serverProof.count)")
             throw SrpAuthenticationError.serverProofRejected
         }
+        Self.logger.notice("SRP server proof verified")
         guard let sessionKey = srp.sessionKey else {
             throw SrpError.challengeNotProcessed
         }
 
         return SrpAuthenticationResult(response: completeResponse, sessionKey: sessionKey)
+    }
+
+    private static func rejectIfNeeded(_ response: [String: PropertyListValue]) throws {
+        let status: [String: PropertyListValue]
+        if case .dictionary(let nested)? = response["Status"] {
+            status = nested
+        } else {
+            status = response
+        }
+        guard case .integer(let code)? = status["ec"], code != 0 else { return }
+        let message: String?
+        if case .string(let value)? = status["em"], !value.isEmpty {
+            message = value
+        } else {
+            message = nil
+        }
+        logger.error("GSA rejected SRP exchange: ec=\(code)")
+        throw SrpAuthenticationError.serverRejected(code, message)
+    }
+
+    private static func logStatus(_ operation: String, response: [String: PropertyListValue]) {
+        let status: [String: PropertyListValue]
+        if case .dictionary(let nested)? = response["Status"] {
+            status = nested
+        } else {
+            status = response
+        }
+        if case .integer(let code)? = status["ec"] {
+            logger.info("GSA \(operation, privacy: .public) response: ec=\(code)")
+        } else {
+            logger.info("GSA \(operation, privacy: .public) response: no status error code")
+        }
     }
 
     /// Pulls the Xcode token from `spd`, or asks GSA if it is missing.
