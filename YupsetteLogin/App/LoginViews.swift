@@ -9,6 +9,29 @@ struct LoginView: View {
     var body: some View {
         VStack(spacing: 14) {
             Spacer()
+            TextField("Anisette URL (HTTPS)", text: $model.anisetteEndpoint)
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .textContentType(.URL)
+                .loginField()
+                .onSubmit { model.saveAnisetteEndpoint() }
+
+            Button("Save Anisette URL") {
+                model.saveAnisetteEndpoint()
+            }
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .disabled(model.isBusy)
+
+            if let endpointStatus = model.endpointStatus {
+                Text(endpointStatus)
+                    .font(.footnote)
+                    .foregroundStyle(.green)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
             TextField("Apple ID", text: $appleID)
                 .textContentType(.username)
                 .keyboardType(.emailAddress)

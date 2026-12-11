@@ -9,6 +9,8 @@ final class LoginViewModel: ObservableObject {
     @Published private(set) var challenge: AuthChallenge?
     @Published private(set) var isBusy = false
     @Published var errorMessage: String?
+    @Published var anisetteEndpoint: String
+    @Published private(set) var endpointStatus: String?
 
     private var authService: (any AppleAuthService)?
     private var sessionStore: KeychainAppleSessionStore?
@@ -29,8 +31,23 @@ final class LoginViewModel: ObservableObject {
         let endpoint = defaults.string(forKey: "anisetteEndpoint")
             ?? (Bundle.main.object(forInfoDictionaryKey: "AnisetteEndpoint") as? String)
             ?? ""
-        configureService(endpoint: endpoint)
+        anisetteEndpoint = endpoint
+        configureService(endpoint: anisetteEndpoint)
         if authService != nil { Task { await restoreSession() } }
+    }
+
+    func saveAnisetteEndpoint() {
+        let value = anisetteEndpoint.trimmingCharacters(in: .whitespacesAndNewlines)
+        anisetteEndpoint = value
+        UserDefaults.standard.set(value, forKey: "anisetteEndpoint")
+        endpointStatus = nil
+        errorMessage = nil
+        configureService(endpoint: value)
+        if authService != nil {
+            endpointStatus = "Anisette URL saved."
+        } else {
+            errorMessage = configurationError
+        }
     }
 
     func signIn(appleID: String, password: String) {
@@ -77,8 +94,11 @@ final class LoginViewModel: ObservableObject {
     }
 
     private func configureService(endpoint endpointString: String) {
+        authService = nil
+        sessionStore = nil
+        configurationError = nil
         guard let endpoint = URL(string: endpointString.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-            configurationError = "Set an HTTPS AnisetteEndpoint in the app Info.plist."
+            configurationError = "Enter a valid HTTPS Anisette URL."
             return
         }
         do {
@@ -96,7 +116,7 @@ final class LoginViewModel: ObservableObject {
                 deviceID: deviceID
             )
         } catch {
-            configurationError = "AnisetteEndpoint must be a valid HTTPS URL."
+            configurationError = "Anisette URL must be a valid HTTPS URL."
         }
     }
 
