@@ -9,6 +9,7 @@ final class LoginViewModel: ObservableObject {
     @Published private(set) var challenge: AuthChallenge?
     @Published private(set) var isBusy = false
     @Published var errorMessage: String?
+    @Published private(set) var diagnosticDetails: String?
     @Published var anisetteEndpoint: String
     @Published private(set) var endpointStatus: String?
 
@@ -42,6 +43,7 @@ final class LoginViewModel: ObservableObject {
         UserDefaults.standard.set(value, forKey: "anisetteEndpoint")
         endpointStatus = nil
         errorMessage = nil
+        diagnosticDetails = nil
         configureService(endpoint: value)
         if authService != nil {
             endpointStatus = "Anisette URL saved."
@@ -56,6 +58,7 @@ final class LoginViewModel: ObservableObject {
             return
         }
         errorMessage = nil
+        diagnosticDetails = nil
         isBusy = true
         Task {
             defer { isBusy = false }
@@ -68,6 +71,7 @@ final class LoginViewModel: ObservableObject {
                 }
             } catch {
                 errorMessage = Self.message(for: error)
+                diagnosticDetails = Self.diagnosticDetails(for: error)
             }
         }
     }
@@ -75,6 +79,7 @@ final class LoginViewModel: ObservableObject {
     func verify(code: String) {
         guard let authService, let challenge else { return }
         errorMessage = nil
+        diagnosticDetails = nil
         isBusy = true
         Task {
             defer { isBusy = false }
@@ -83,6 +88,7 @@ final class LoginViewModel: ObservableObject {
                 self.challenge = nil
             } catch {
                 errorMessage = Self.message(for: error)
+                diagnosticDetails = Self.diagnosticDetails(for: error)
             }
         }
     }
@@ -194,8 +200,10 @@ final class LoginViewModel: ObservableObject {
                 return "Apple sign-in is temporarily unavailable (HTTP \(status))."
             case .responseTooLarge:
                 return "Apple sign-in response is too large."
-            case .malformedPropertyList, .missingResponseDictionary:
+            case .malformedPropertyList:
                 return "Apple returned an unexpected sign-in response."
+            case .unexpectedResponse(let status, let contentType, let keys):
+                return "Apple returned an unexpected sign-in response (HTTP \(status), keys: \(keys.joined(separator: ", ")))."
             }
         }
         if let error = error as? TwoFactorTransportError {
@@ -243,5 +251,22 @@ final class LoginViewModel: ObservableObject {
         default:
             return error.localizedDescription
         }
+    }
+
+    private static func diagnosticDetails(for error: Error) -> String {
+        if let error = error as? GSATransportError,
+           case .unexpectedResponse(let status, let contentType, let keys) = error {
+            return "GSA response format mismatch\nHTTP status: \(status)\nContent-Type: \(contentType ?? "unknown")\nTop-level plist keys: \(keys.joined(separator: ", "))"
+        }
+        if let error = error as? GSATransportError {
+            return "GSA transport: \(error)"
+        }
+        if let error = error as? SrpAuthenticationError {
+            return "SRP authentication: \(error)"
+        }
+        if let error = error as? URLError {
+            return "Network error code: \(error.code.rawValue)"
+        }
+        return String(describing: error)
     }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 public enum GSATransportError: Error, Sendable, Equatable {
     case invalidOperation
@@ -10,7 +11,7 @@ public enum GSATransportError: Error, Sendable, Equatable {
     case serverError(Int)
     case responseTooLarge
     case malformedPropertyList
-    case missingResponseDictionary
+    case unexpectedResponse(httpStatus: Int, contentType: String?, rootKeys: [String])
 }
 
 public struct GSAConfiguration: Sendable {
@@ -37,6 +38,8 @@ public struct GSAConfiguration: Sendable {
 
 /// Sends GSA plist requests once. Callers decide whether a request is safe to retry.
 public actor GSATransport: GSARequesting {
+    private static let logger = Logger(subsystem: "com.playloader.yupsette", category: "GSATransport")
+
     private let anisetteProvider: any AnisetteProvider
     private let userID: String
     private var deviceID: String
@@ -124,6 +127,7 @@ public actor GSATransport: GSARequesting {
         guard let httpResponse = response as? HTTPURLResponse else {
             throw GSATransportError.nonHTTPResponse
         }
+        Self.logger.info("GSA \(operation, privacy: .public) HTTP status=\(httpResponse.statusCode), content-type=\(httpResponse.value(forHTTPHeaderField: "Content-Type") ?? "unknown", privacy: .public)")
         if httpResponse.statusCode == 429 { throw GSATransportError.rateLimited }
         if (500..<600).contains(httpResponse.statusCode) {
             throw GSATransportError.serverError(httpResponse.statusCode)
@@ -145,16 +149,29 @@ public actor GSATransport: GSARequesting {
                 format: nil
             )
         } catch {
+            Self.logger.error("GSA \(operation, privacy: .public) response was not a valid plist; bytes=\(responseData.count)")
             if !(200..<300).contains(httpResponse.statusCode) {
                 throw GSATransportError.httpStatus(httpResponse.statusCode)
             }
             throw GSATransportError.malformedPropertyList
         }
         guard let root = rootObject as? [String: Any] else {
-            throw GSATransportError.missingResponseDictionary
+            Self.logger.error("GSA \(operation, privacy: .public) plist root is not a dictionary")
+            throw GSATransportError.unexpectedResponse(
+                httpStatus: httpResponse.statusCode,
+                contentType: httpResponse.value(forHTTPHeaderField: "Content-Type"),
+                rootKeys: ["<non-dictionary plist root>"]
+            )
         }
-        guard let responseDictionary = root["Response"] as? [String: Any] else {
-            throw GSATransportError.missingResponseDictionary
+        let rootKeys = root.keys.sorted().joined(separator: ",")
+        guard let responseDictionary = root["Response"] as? [String: Any]
+                ?? ((root["Status"] != nil || root["ec"] != nil) ? root : nil) else {
+            Self.logger.error("GSA \(operation, privacy: .public) plist has no Response dictionary; root keys=\(rootKeys, privacy: .public)")
+            throw GSATransportError.unexpectedResponse(
+                httpStatus: httpResponse.statusCode,
+                contentType: httpResponse.value(forHTTPHeaderField: "Content-Type"),
+                rootKeys: Array(root.keys).sorted()
+            )
         }
 
         var result: [String: PropertyListValue] = [:]

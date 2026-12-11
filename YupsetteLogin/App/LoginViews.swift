@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import YupsetteCore
 
 struct LoginView: View {
@@ -49,6 +50,26 @@ struct LoginView: View {
                     .font(.footnote)
                     .foregroundStyle(.red)
                     .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let details = model.diagnosticDetails {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Diagnostics")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.75))
+                    Text(details)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(.white.opacity(0.7))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Copy diagnostics") {
+                        UIPasteboard.general.string = details
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
             }
 
             Button {
