@@ -137,7 +137,7 @@ public struct SrpAuthenticationFlow: Sendable {
 
         guard let dsid = postSRP.dsid,
               let idmsToken = postSRP.idmsToken,
-              let challenge = stringOrBase64(postSRP.securePayload["c"]),
+              let challenge = dataValue(postSRP.securePayload["c"]),
               let sk = dataValue(postSRP.securePayload["sk"]),
               sk.count == 32 else {
             throw SrpAuthenticationError.missingAppTokenMaterial
@@ -153,7 +153,7 @@ public struct SrpAuthenticationFlow: Sendable {
             parameters: [
                 "u": .string(dsid),
                 "app": .array([.string(app)]),
-                "c": .string(challenge),
+                "c": .data(challenge),
                 "t": .string(idmsToken),
                 "checksum": .data(checksum)
             ]
@@ -244,14 +244,6 @@ public struct SrpAuthenticationFlow: Sendable {
             return integer
         default:
             throw SrpAuthenticationError.invalidField(field)
-        }
-    }
-
-    private func stringOrBase64(_ value: PropertyListValue?) -> String? {
-        switch value {
-        case .string(let string): return string
-        case .data(let data): return data.base64EncodedString()
-        default: return nil
         }
     }
 
