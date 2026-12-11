@@ -34,7 +34,7 @@ struct LoginView: View {
                 HStack {
                     if model.isBusy { ProgressView().tint(.black) }
                     Text("Login")
-                        .fontWeight(.semibold)
+                        .font(.body.weight(.semibold))
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
@@ -94,7 +94,7 @@ private struct TwoFactorView: View {
                     .foregroundStyle(.red)
             }
             Button("Verify") { model.verify(code: code) }
-                .fontWeight(.semibold)
+                .font(.body.weight(.semibold))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
                 .foregroundStyle(.black)
