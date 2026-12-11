@@ -130,6 +130,65 @@ final class LoginViewModel: ObservableObject {
     }
 
     private static func message(for error: Error) -> String {
+        if let error = error as? RemoteAnisetteError {
+            switch error {
+            case .invalidEndpoint:
+                return "Anisette URL must be a valid HTTPS URL."
+            case .invalidRequestHeader:
+                return "Anisette provider request headers are invalid."
+            case .nonHTTPResponse:
+                return "Anisette provider did not return an HTTP response."
+            case .httpStatus(let status):
+                return "Anisette provider returned HTTP \(status). Check the URL and provider availability."
+            case .responseTooLarge:
+                return "Anisette provider response is too large."
+            case .invalidJSON:
+                return "Anisette provider must return a JSON object of string headers."
+            case .missingRequiredHeader(let name):
+                return "Anisette response is missing the required \(name) header."
+            }
+        }
+        if let error = error as? GSATransportError {
+            switch error {
+            case .invalidOperation:
+                return "Apple sign-in sent an invalid operation."
+            case .invalidEndpoint:
+                return "Apple sign-in endpoint configuration is invalid."
+            case .invalidHeader:
+                return "Apple sign-in request contains an invalid header."
+            case .nonHTTPResponse:
+                return "Apple sign-in endpoint did not return an HTTP response."
+            case .httpStatus(let status):
+                return "Apple sign-in returned HTTP \(status). Check the Anisette response and try again."
+            case .rateLimited:
+                return "Apple rate-limited this sign-in. Wait a bit and try again."
+            case .serverError(let status):
+                return "Apple sign-in is temporarily unavailable (HTTP \(status))."
+            case .responseTooLarge:
+                return "Apple sign-in response is too large."
+            case .malformedPropertyList, .missingResponseDictionary:
+                return "Apple returned an unexpected sign-in response."
+            }
+        }
+        if let error = error as? TwoFactorTransportError {
+            switch error {
+            case .invalidConfiguration:
+                return "Two-factor request configuration is invalid."
+            case .nonHTTPResponse:
+                return "Two-factor service did not return an HTTP response."
+            case .httpStatus(let status):
+                return "Two-factor service returned HTTP \(status)."
+            case .malformedResponse:
+                return "Two-factor service returned an unexpected response."
+            case .noTrustedPhone:
+                return "No trusted phone number is available for verification."
+            case .rejectedCode:
+                return "Apple rejected the verification code."
+            }
+        }
+        if let error = error as? URLError {
+            return "Network error (\(error.code.rawValue)): \(error.localizedDescription)"
+        }
         guard let authError = error as? AuthCoreError else { return error.localizedDescription }
         switch authError {
         case AuthCoreError.invalidCredentials:
