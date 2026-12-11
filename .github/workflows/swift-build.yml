@@ -63,3 +63,34 @@ jobs:
           diagnostics="$(printf '%s' "$diagnostics" | head -c 12000 | tr '\n' ' ' | sed 's/%/%25/g; s/\r/%0D/g')"
           echo "::error title=iOS Simulator build diagnostics::$diagnostics"
           exit 1
+
+      - name: Build unsigned iOS app
+        run: >-
+          xcodebuild
+          -project YupsetteLogin/YupsetteLogin.xcodeproj
+          -scheme YupsetteLogin
+          -configuration Release
+          -destination 'generic/platform=iOS'
+          -derivedDataPath "$RUNNER_TEMP/ios-device-build"
+          CODE_SIGNING_ALLOWED=NO
+          build
+
+      - name: Package unsigned IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          app_path="$RUNNER_TEMP/ios-device-build/Build/Products/Release-iphoneos/YupsetteLogin.app"
+          payload_path="$RUNNER_TEMP/ipa-payload/Payload"
+          test -d "$app_path"
+          mkdir -p "$payload_path"
+          ditto "$app_path" "$payload_path/YupsetteLogin.app"
+          ditto -c -k --sequesterRsrc --keepParent "$payload_path" "$GITHUB_WORKSPACE/YupsetteLogin-unsigned.ipa"
+          ls -lh "$GITHUB_WORKSPACE/YupsetteLogin-unsigned.ipa"
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: YupsetteLogin-unsigned-ipa
+          path: YupsetteLogin-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
