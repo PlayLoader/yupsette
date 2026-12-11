@@ -8,6 +8,7 @@ final class LoginViewModel: ObservableObject {
     @Published private(set) var session: AppleSession?
     @Published private(set) var challenge: AuthChallenge?
     @Published private(set) var isBusy = false
+    @Published private(set) var successMessage: String?
     @Published var errorMessage: String?
     @Published private(set) var diagnosticDetails: String?
     @Published var anisetteEndpoint: String
@@ -43,6 +44,7 @@ final class LoginViewModel: ObservableObject {
         UserDefaults.standard.set(value, forKey: "anisetteEndpoint")
         endpointStatus = nil
         errorMessage = nil
+        successMessage = nil
         diagnosticDetails = nil
         configureService(endpoint: value)
         if authService != nil {
@@ -58,6 +60,7 @@ final class LoginViewModel: ObservableObject {
             return
         }
         errorMessage = nil
+        successMessage = nil
         diagnosticDetails = nil
         isBusy = true
         Task {
@@ -65,12 +68,17 @@ final class LoginViewModel: ObservableObject {
             do {
                 switch try await authService.signIn(AppleIDCredentials(appleID: appleID, password: password)) {
                 case .authenticated:
-                    session = try await sessionStore?.load()
+                    guard let savedSession = try await sessionStore?.load() else {
+                        throw AuthCoreError.malformedResponse("Login completed without a saved session")
+                    }
+                    session = savedSession
+                    successMessage = "Signed in successfully. Your session is saved on this device."
                 case .challenge(let challenge):
                     self.challenge = challenge
                 }
             } catch {
                 errorMessage = Self.message(for: error)
+                successMessage = nil
                 diagnosticDetails = Self.diagnosticDetails(for: error)
             }
         }
@@ -86,8 +94,10 @@ final class LoginViewModel: ObservableObject {
             do {
                 session = try await authService.completeTwoFactor(challengeID: challenge.id, code: code)
                 self.challenge = nil
+                successMessage = "Two-factor verification complete. You are signed in."
             } catch {
                 errorMessage = Self.message(for: error)
+                successMessage = nil
                 diagnosticDetails = Self.diagnosticDetails(for: error)
             }
         }
@@ -157,7 +167,10 @@ final class LoginViewModel: ObservableObject {
     private func restoreSession() async {
         do {
             let saved = try await sessionStore?.load()
-            if let saved, !saved.isExpired { session = saved }
+            if let saved, !saved.isExpired {
+                session = saved
+                successMessage = "Signed in session restored from this device."
+            }
         } catch {
             errorMessage = Self.message(for: error)
         }

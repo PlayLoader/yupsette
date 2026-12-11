@@ -51,6 +51,12 @@ struct LoginView: View {
                     .foregroundStyle(.red)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            if let success = model.successMessage {
+                Label(success, systemImage: "checkmark.circle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(.green)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             if let details = model.diagnosticDetails {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Diagnostics")
