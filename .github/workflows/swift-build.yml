@@ -12,7 +12,7 @@ permissions:
 jobs:
   build:
     name: Build Swift package
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - name: Check out source
         uses: actions/checkout@v7
