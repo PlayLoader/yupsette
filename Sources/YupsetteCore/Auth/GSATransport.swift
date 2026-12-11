@@ -10,7 +10,14 @@ public enum GSATransportError: Error, Sendable, Equatable {
     case rateLimited
     case serverError(Int)
     case responseTooLarge
-    case malformedPropertyList
+    case malformedPropertyList(
+        operation: String,
+        httpStatus: Int,
+        contentType: String?,
+        responseBytes: Int,
+        prefixHex: String,
+        formatHint: String
+    )
     case unexpectedResponse(httpStatus: Int, contentType: String?, rootKeys: [String])
 }
 
@@ -153,7 +160,14 @@ public actor GSATransport: GSARequesting {
             if !(200..<300).contains(httpResponse.statusCode) {
                 throw GSATransportError.httpStatus(httpResponse.statusCode)
             }
-            throw GSATransportError.malformedPropertyList
+            throw GSATransportError.malformedPropertyList(
+                operation: operation,
+                httpStatus: httpResponse.statusCode,
+                contentType: httpResponse.value(forHTTPHeaderField: "Content-Type"),
+                responseBytes: responseData.count,
+                prefixHex: responseData.prefix(16).map { String(format: "%02x", $0) }.joined(separator: " "),
+                formatHint: Self.responseFormatHint(responseData)
+            )
         }
         guard let root = rootObject as? [String: Any] else {
             Self.logger.error("GSA \(operation, privacy: .public) plist root is not a dictionary")
@@ -177,7 +191,14 @@ public actor GSATransport: GSARequesting {
         var result: [String: PropertyListValue] = [:]
         for (key, value) in responseDictionary {
             guard let converted = PropertyListValue(foundationObject: value) else {
-                throw GSATransportError.malformedPropertyList
+                throw GSATransportError.malformedPropertyList(
+                    operation: operation,
+                    httpStatus: httpResponse.statusCode,
+                    contentType: httpResponse.value(forHTTPHeaderField: "Content-Type"),
+                    responseBytes: responseData.count,
+                    prefixHex: responseData.prefix(16).map { String(format: "%02x", $0) }.joined(separator: " "),
+                    formatHint: "plist contains unsupported value at key \(key)"
+                )
             }
             result[key] = converted
         }
@@ -261,5 +282,17 @@ public actor GSATransport: GSARequesting {
         wrapped.append(data)
         wrapped.append(Data("\n</plist>".utf8))
         return wrapped
+    }
+
+    private static func responseFormatHint(_ data: Data) -> String {
+        if data.starts(with: Array("bplist".utf8)) { return "binary plist" }
+        let prefix = String(decoding: data.prefix(256), as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        if prefix.hasPrefix("<?xml") || prefix.hasPrefix("<plist") { return "XML plist" }
+        if prefix.hasPrefix("<!doctype html") || prefix.hasPrefix("<html") { return "HTML" }
+        if prefix.hasPrefix("{") || prefix.hasPrefix("[") { return "JSON-like text" }
+        if prefix.isEmpty { return "empty response" }
+        return "unknown/text or binary"
     }
 }

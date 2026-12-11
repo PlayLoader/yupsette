@@ -255,6 +255,10 @@ final class LoginViewModel: ObservableObject {
 
     private static func diagnosticDetails(for error: Error) -> String {
         if let error = error as? GSATransportError,
+           case .malformedPropertyList(let operation, let status, let contentType, let count, let prefix, let hint) = error {
+            return "GSA diagnostic log\nOperation: \(operation)\nHTTP status: \(status)\nContent-Type: \(contentType ?? "unknown")\nResponse bytes: \(count)\nDetected format: \(hint)\nFirst 16 bytes (hex): \(prefix)\nParser: PropertyListSerialization rejected the response\nBody: omitted to protect authentication data"
+        }
+        if let error = error as? GSATransportError,
            case .unexpectedResponse(let status, let contentType, let keys) = error {
             return "GSA response format mismatch\nHTTP status: \(status)\nContent-Type: \(contentType ?? "unknown")\nTop-level plist keys: \(keys.joined(separator: ", "))"
         }
