@@ -3,6 +3,8 @@ import Foundation
 public protocol AppleAuthService: Sendable {
     func signIn(_ credentials: AppleIDCredentials) async throws -> AuthFlowResult
     func completeTwoFactor(challengeID: String, code: String) async throws -> AppleSession
+    func switchTwoFactorToSMS(challengeID: String) async throws -> AuthChallenge
+    func resendTwoFactorCode(challengeID: String) async throws
     func signOut() async throws
 }
 

@@ -103,14 +103,39 @@ private struct TwoFactorView: View {
         VStack(spacing: 14) {
             Text("2FA")
                 .font(.headline)
+            if let challenge = model.challenge {
+                Text(challenge.method == .sms
+                     ? "Enter the code sent to \(challenge.maskedDestination ?? "your trusted phone")."
+                     : "Approve the sign-in on a trusted Apple device, then enter its code here.")
+                    .font(.footnote)
+                    .foregroundStyle(.white.opacity(0.75))
+                    .multilineTextAlignment(.center)
+
+                Button(challenge.method == .sms ? "Resend SMS code" : "Send code by SMS instead") {
+                    if challenge.method == .sms {
+                        model.resendTwoFactorCode()
+                    } else {
+                        model.switchTwoFactorToSMS()
+                    }
+                }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.white)
+                .disabled(model.isBusy)
+            }
+
             TextField("Verification code", text: $code)
                 .keyboardType(.numberPad)
                 .textContentType(.oneTimeCode)
                 .multilineTextAlignment(.center)
                 .loginField()
                 .onChange(of: code) { value in
-                    code = String(value.filter(\.isNumber).prefix(6))
+                    code = String(value.filter { $0 >= "0" && $0 <= "9" }.prefix(6))
                 }
+            if code.count != 6 {
+                Text("Enter all 6 digits to enable Verify.")
+                    .font(.footnote)
+                    .foregroundStyle(.white.opacity(0.6))
+            }
             if let error = model.errorMessage {
                 Text(error)
                     .font(.footnote)

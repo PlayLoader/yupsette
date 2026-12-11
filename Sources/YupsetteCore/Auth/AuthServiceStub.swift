@@ -10,5 +10,13 @@ public struct AppleAuthServiceStub: AppleAuthService {
         throw AuthCoreError.notImplemented
     }
 
+    public func switchTwoFactorToSMS(challengeID: String) async throws -> AuthChallenge {
+        throw AuthCoreError.notImplemented
+    }
+
+    public func resendTwoFactorCode(challengeID: String) async throws {
+        throw AuthCoreError.notImplemented
+    }
+
     public func signOut() async throws {}
 }

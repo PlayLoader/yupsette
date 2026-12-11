@@ -4,12 +4,12 @@ import Foundation
 /// stay in memory only while a challenge is open.
 public actor FortivaAppleAuthService: AppleAuthService {
     private struct PendingChallenge {
-        let challenge: AuthChallenge
+        var challenge: AuthChallenge
         let appleID: String
         var password: Data
         let dsid: String
         let idmsToken: String
-        let phoneID: Int64?
+        var phoneID: Int64?
         var attempts: Int
         var codeVerified: Bool
     }
@@ -137,6 +137,60 @@ public actor FortivaAppleAuthService: AppleAuthService {
         Self.erase(&pending.password)
         pendingChallenges.removeValue(forKey: challengeID)
         return session
+    }
+
+    public func switchTwoFactorToSMS(challengeID: String) async throws -> AuthChallenge {
+        guard var pending = pendingChallenges[challengeID] else {
+            throw AuthCoreError.challengeRejected
+        }
+        let phones = try await twoFactor.trustedPhoneNumbers(
+            dsid: pending.dsid,
+            idmsToken: pending.idmsToken,
+            userID: userID,
+            deviceID: deviceID
+        )
+        guard let phone = phones.first else { throw TwoFactorTransportError.noTrustedPhone }
+        try await twoFactor.requestSMS(
+            phoneID: phone.id,
+            dsid: pending.dsid,
+            idmsToken: pending.idmsToken,
+            userID: userID,
+            deviceID: deviceID
+        )
+        pending.phoneID = phone.id
+        pending.challenge = AuthChallenge(
+            id: challengeID,
+            method: .sms,
+            maskedDestination: phone.maskedNumber
+        )
+        pendingChallenges[challengeID] = pending
+        return pending.challenge
+    }
+
+    public func resendTwoFactorCode(challengeID: String) async throws {
+        guard let pending = pendingChallenges[challengeID] else {
+            throw AuthCoreError.challengeRejected
+        }
+        switch pending.challenge.method {
+        case .trustedDevice:
+            _ = try await twoFactor.sendTrustedDeviceCode(
+                dsid: pending.dsid,
+                idmsToken: pending.idmsToken,
+                userID: userID,
+                deviceID: deviceID
+            )
+        case .sms:
+            guard let phoneID = pending.phoneID else {
+                throw TwoFactorTransportError.noTrustedPhone
+            }
+            try await twoFactor.requestSMS(
+                phoneID: phoneID,
+                dsid: pending.dsid,
+                idmsToken: pending.idmsToken,
+                userID: userID,
+                deviceID: deviceID
+            )
+        }
     }
 
     public func signOut() async throws {

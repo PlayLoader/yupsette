@@ -87,6 +87,34 @@ final class LoginViewModel: ObservableObject {
         }
     }
 
+    func switchTwoFactorToSMS() {
+        guard let authService, let challenge else { return }
+        errorMessage = nil
+        isBusy = true
+        Task {
+            defer { isBusy = false }
+            do {
+                self.challenge = try await authService.switchTwoFactorToSMS(challengeID: challenge.id)
+            } catch {
+                errorMessage = Self.message(for: error)
+            }
+        }
+    }
+
+    func resendTwoFactorCode() {
+        guard let authService, let challenge else { return }
+        errorMessage = nil
+        isBusy = true
+        Task {
+            defer { isBusy = false }
+            do {
+                try await authService.resendTwoFactorCode(challengeID: challenge.id)
+            } catch {
+                errorMessage = Self.message(for: error)
+            }
+        }
+    }
+
     func cancelChallenge() {
         challenge = nil
         errorMessage = nil
