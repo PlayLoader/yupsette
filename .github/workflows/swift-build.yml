@@ -88,9 +88,13 @@ jobs:
           ls -lh "$GITHUB_WORKSPACE/YupsetteLogin-unsigned.ipa"
 
       - name: Upload unsigned IPA artifact
+        id: upload-ipa
         uses: actions/upload-artifact@v4
         with:
           name: YupsetteLogin-unsigned-ipa
           path: YupsetteLogin-unsigned.ipa
           if-no-files-found: error
           retention-days: 14
+
+      - name: Add IPA download link to summary
+        run: echo "Download the IPA: ${{ steps.upload-ipa.outputs.artifact-url }}" >> "$GITHUB_STEP_SUMMARY"
