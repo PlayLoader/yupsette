@@ -55,7 +55,11 @@ jobs:
           fi
 
           echo "## iOS Simulator build diagnostics" >> "$GITHUB_STEP_SUMMARY"
-          tail -n 100 "$RUNNER_TEMP/ios-app-build.log" | tee -a "$GITHUB_STEP_SUMMARY"
-          diagnostics="$(tail -n 50 "$RUNNER_TEMP/ios-app-build.log" | tr '\n' ' ' | sed 's/%/%25/g; s/\r/%0D/g')"
+          diagnostics="$(grep -E 'error:|fatal error:|BUILD FAILED' "$RUNNER_TEMP/ios-app-build.log" | tail -n 30)"
+          if [[ -z "$diagnostics" ]]; then
+            diagnostics="$(tail -n 15 "$RUNNER_TEMP/ios-app-build.log")"
+          fi
+          printf '%s\n' "$diagnostics" | tee -a "$GITHUB_STEP_SUMMARY"
+          diagnostics="$(printf '%s' "$diagnostics" | head -c 12000 | tr '\n' ' ' | sed 's/%/%25/g; s/\r/%0D/g')"
           echo "::error title=iOS Simulator build diagnostics::$diagnostics"
           exit 1
