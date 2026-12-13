@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 import YupsetteCore
 
 struct LoginView: View {
@@ -128,6 +129,9 @@ struct LoginView: View {
 
 private struct DeveloperIDsPanel: View {
     @ObservedObject var model: LoginViewModel
+    @State private var showingExporter = false
+    @State private var exportData = Data()
+    @State private var exportFilename = "developer-artifact"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -200,16 +204,122 @@ private struct DeveloperIDsPanel: View {
                                     .foregroundStyle(.white.opacity(0.5))
                                     .textSelection(.enabled)
                             }
+                            Button("Download mobileprovision") {
+                                Task { await model.downloadProvisioningProfile(for: app) }
+                            }
+                            .font(.caption.weight(.semibold))
+                            .disabled(model.isBusy || app.id == nil)
+                            if model.provisioningProfileAppName == app.bundleIdentifier,
+                               let profile = model.provisioningProfile {
+                                Button("Save mobileprovision to Files") {
+                                    prepareExport(profile.encodedProfile, filename: "\(app.bundleIdentifier).mobileprovision")
+                                }
+                                .font(.caption)
+                            }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.vertical, 4)
                     }
+                }
+
+                Divider().overlay(Color.white.opacity(0.15))
+                    .padding(.vertical, 4)
+                Text("Development certificates")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.7))
+                HStack {
+                    Button("Refresh") { Task { await model.refreshDevelopmentCertificates() } }
+                        .disabled(model.isBusy)
+                    Spacer()
+                    Button(model.certificateBundle == nil ? "Request certificate" : "Request another certificate") {
+                        Task { await model.requestDevelopmentCertificate() }
+                    }
+                    .disabled(model.isBusy || (model.certificateRequest != nil && model.certificateBundle == nil))
+                }
+                .font(.caption.weight(.semibold))
+
+                if let request = model.certificateRequest {
+                    Text("Request: \(request.certificateID)")
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(.white.opacity(0.65))
+                        .textSelection(.enabled)
+                    Button("Fetch requested certificate") {
+                        Task { await model.fetchDevelopmentCertificate() }
+                    }
+                    .font(.caption.weight(.semibold))
+                    .disabled(model.isBusy)
+                }
+
+                if let bundle = model.certificateBundle {
+                    Text("Certificate \(bundle.certificate.id) · \(bundle.certificate.certificateDER?.count ?? 0) bytes")
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(.white.opacity(0.65))
+                        .textSelection(.enabled)
+                    HStack {
+                        if let certificateDER = bundle.certificate.certificateDER {
+                            Button("Save .cer") {
+                                prepareExport(certificateDER, filename: "apple-development.cer")
+                            }
+                        }
+                        Button("Save private key") {
+                            prepareExport(bundle.privateKeyDER, filename: "apple-development-private-key.der")
+                        }
+                    }
+                    .font(.caption)
+                }
+
+                ForEach(model.developerCertificates) { certificate in
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(certificate.name ?? certificate.id)
+                            .font(.caption)
+                            .foregroundStyle(.white)
+                        Text("\(certificate.status ?? "Unknown status") · \(certificate.serialNumber ?? "No serial")")
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(.white.opacity(0.55))
+                        if let data = certificate.certificateDER {
+                            Button("Save certificate .cer") {
+                                prepareExport(data, filename: "development-\(certificate.id).cer")
+                            }
+                            .font(.caption)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 3)
                 }
             }
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+        .fileExporter(
+            isPresented: $showingExporter,
+            document: DeveloperArtifactDocument(data: exportData),
+            contentType: .data,
+            defaultFilename: exportFilename
+        ) { _ in }
+    }
+
+    private func prepareExport(_ data: Data, filename: String) {
+        exportData = data
+        exportFilename = filename
+        showingExporter = true
+    }
+}
+
+private struct DeveloperArtifactDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.data] }
+    let data: Data
+
+    init(data: Data) {
+        self.data = data
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        data = configuration.file.regularFileContents ?? Data()
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
     }
 }
 

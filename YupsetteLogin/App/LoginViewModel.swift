@@ -16,6 +16,11 @@ final class LoginViewModel: ObservableObject {
     @Published private(set) var liveLogs: [String] = []
     @Published private(set) var developerTeams: [DeveloperTeam] = []
     @Published private(set) var developerAppIDs: [DeveloperAppID] = []
+    @Published private(set) var developerCertificates: [DevelopmentCertificate] = []
+    @Published private(set) var certificateRequest: DevelopmentCertificateRequest?
+    @Published private(set) var certificateBundle: DevelopmentCertificateBundle?
+    @Published private(set) var provisioningProfile: TeamProvisioningProfile?
+    @Published private(set) var provisioningProfileAppName: String?
     @Published private(set) var selectedTeamID: String?
     @Published private(set) var developerStatus: String?
 
@@ -268,6 +273,11 @@ final class LoginViewModel: ObservableObject {
         guard let session, let anisetteProvider,
               let team = developerTeams.first(where: { $0.id == teamID }) else { return }
         selectedTeamID = teamID
+        certificateRequest = nil
+        certificateBundle = nil
+        provisioningProfile = nil
+        provisioningProfileAppName = nil
+        developerCertificates = []
         var updatedSession = session
         updatedSession.teamID = team.id
         updatedSession.teamName = team.name
@@ -289,6 +299,92 @@ final class LoginViewModel: ObservableObject {
             developerAppIDs = []
             developerStatus = Self.message(for: error)
             appendLiveLog("App ID lookup failed: \(error.localizedDescription)")
+        }
+    }
+
+    func refreshDevelopmentCertificates() async {
+        guard let session, let anisetteProvider, let selectedTeamID else {
+            developerStatus = "Select a developer team first."
+            return
+        }
+        isBusy = true
+        defer { isBusy = false }
+        developerStatus = "Loading development certificates…"
+        appendLiveLog("Loading development certificates for team \(selectedTeamID)")
+        do {
+            let client = DeveloperServicesClient(session: session, anisetteProvider: anisetteProvider, logHandler: authLogHandler)
+            developerCertificates = try await client.listDevelopmentCertificates(teamID: selectedTeamID)
+            developerStatus = "Loaded \(developerCertificates.count) development certificates."
+            appendLiveLog("Loaded \(developerCertificates.count) development certificates")
+        } catch {
+            developerStatus = Self.message(for: error)
+            appendLiveLog("Development certificate lookup failed: \(error.localizedDescription)")
+        }
+    }
+
+    func requestDevelopmentCertificate() async {
+        guard let session, let anisetteProvider, let selectedTeamID else {
+            developerStatus = "Select a developer team first."
+            return
+        }
+        isBusy = true
+        defer { isBusy = false }
+        developerStatus = "Creating a local key and requesting a certificate…"
+        appendLiveLog("Submitting development certificate request")
+        do {
+            let client = DeveloperServicesClient(session: session, anisetteProvider: anisetteProvider, logHandler: authLogHandler)
+            certificateRequest = try await client.submitDevelopmentCertificateRequest(
+                teamID: selectedTeamID,
+                machineName: "Yupsette iOS"
+            )
+            certificateBundle = nil
+            developerStatus = "Certificate request submitted. Fetch the certificate when Apple publishes it."
+            appendLiveLog("Certificate request submitted; private key remains in memory")
+        } catch {
+            developerStatus = Self.message(for: error)
+            appendLiveLog("Development certificate request failed: \(error.localizedDescription)")
+        }
+    }
+
+    func fetchDevelopmentCertificate() async {
+        guard let session, let anisetteProvider, let certificateRequest else {
+            developerStatus = "Submit a certificate request first."
+            return
+        }
+        isBusy = true
+        defer { isBusy = false }
+        developerStatus = "Fetching the requested certificate…"
+        appendLiveLog("Fetching certificate \(certificateRequest.certificateID)")
+        do {
+            let client = DeveloperServicesClient(session: session, anisetteProvider: anisetteProvider, logHandler: authLogHandler)
+            certificateBundle = try await client.fetchDevelopmentCertificate(for: certificateRequest)
+            developerStatus = "Certificate fetched. Export the certificate and matching private key."
+            appendLiveLog("Development certificate fetched; certificate and private key are held in memory")
+            await refreshDevelopmentCertificates()
+        } catch {
+            developerStatus = Self.message(for: error)
+            appendLiveLog("Certificate fetch failed: \(error.localizedDescription)")
+        }
+    }
+
+    func downloadProvisioningProfile(for appID: DeveloperAppID) async {
+        guard let session, let anisetteProvider, let selectedTeamID else {
+            developerStatus = "Select a developer team first."
+            return
+        }
+        isBusy = true
+        defer { isBusy = false }
+        developerStatus = "Downloading profile for \(appID.bundleIdentifier)…"
+        appendLiveLog("Downloading provisioning profile for \(appID.bundleIdentifier)")
+        do {
+            let client = DeveloperServicesClient(session: session, anisetteProvider: anisetteProvider, logHandler: authLogHandler)
+            provisioningProfile = try await client.downloadProvisioningProfile(appID: appID, teamID: selectedTeamID)
+            provisioningProfileAppName = appID.bundleIdentifier
+            developerStatus = "Downloaded mobileprovision (\(provisioningProfile?.encodedProfile.count ?? 0) bytes)."
+            appendLiveLog("Provisioning profile downloaded; \(provisioningProfile?.encodedProfile.count ?? 0) bytes")
+        } catch {
+            developerStatus = Self.message(for: error)
+            appendLiveLog("Provisioning profile download failed: \(error.localizedDescription)")
         }
     }
 

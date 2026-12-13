@@ -60,6 +60,34 @@ public struct DevelopmentCertificate: Sendable, Equatable, Identifiable {
     }
 }
 
+/// Local material and Apple request ID produced while requesting a development certificate.
+/// Keep `privateKeyDER` in caller-managed secure storage and never write it to logs.
+public struct DevelopmentCertificateRequest: Sendable, Equatable {
+    public let certificateID: String
+    public let teamID: String
+    public let privateKeyDER: Data
+    public let csrPEM: String
+    public let machineID: String
+
+    public init(certificateID: String, teamID: String, privateKeyDER: Data, csrPEM: String, machineID: String) {
+        self.certificateID = certificateID
+        self.teamID = teamID
+        self.privateKeyDER = privateKeyDER
+        self.csrPEM = csrPEM
+        self.machineID = machineID
+    }
+}
+
+public struct DevelopmentCertificateBundle: Sendable, Equatable {
+    public let certificate: DevelopmentCertificate
+    public let privateKeyDER: Data
+
+    public init(certificate: DevelopmentCertificate, privateKeyDER: Data) {
+        self.certificate = certificate
+        self.privateKeyDER = privateKeyDER
+    }
+}
+
 public struct TeamProvisioningProfile: Sendable, Equatable {
     public let encodedProfile: Data
 
