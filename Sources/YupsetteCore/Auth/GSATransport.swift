@@ -235,7 +235,7 @@ public actor GSATransport: GSARequesting {
         ]
     }
 
-    private static func fixClientInfo(_ value: String?) -> String {
+    static func fixClientInfo(_ value: String?) -> String {
         let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let selected = trimmed.isEmpty
             ? "<PC> <Windows;6.2(0,0);9200> <com.apple.AuthKit/1 (com.apple.iTunes/12.12.4.1)>"
@@ -251,7 +251,7 @@ public actor GSATransport: GSARequesting {
         return "<MacBookPro18,1> <Mac OS X;14.5;23F79> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
     }
 
-    private static func userAgent(for clientInfo: String) -> String {
+    static func userAgent(for clientInfo: String) -> String {
         let lowered = clientInfo.lowercased()
         if clientInfo.contains("14.") || lowered.contains("darwin/23") {
             return "akd/1.0 CFNetwork/1496.0.7 Darwin/23.5.0"
