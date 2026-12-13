@@ -6,24 +6,29 @@ public actor DeveloperServicesTransport {
     private let anisetteProvider: any AnisetteProvider
     private let configuration: DeveloperAPIConfiguration
     private let urlSession: URLSession
+    private let logHandler: AuthLogHandler?
 
     public init(
         session: AppleSession,
         anisetteProvider: any AnisetteProvider,
         configuration: DeveloperAPIConfiguration = .init(),
-        urlSession: URLSession = .shared
+        urlSession: URLSession = .shared,
+        logHandler: AuthLogHandler? = nil
     ) {
         self.session = session
         self.anisetteProvider = anisetteProvider
         self.configuration = configuration
         self.urlSession = urlSession
+        self.logHandler = logHandler
     }
 
     public func requestPlist(
         action: String,
         parameters: [String: PropertyListValue] = [:],
-        requiresTeam: Bool = false
+        requiresTeam: Bool = false,
+        teamID: String? = nil
     ) async throws -> [String: PropertyListValue] {
+        logHandler?.record("Developer Services \(action): preparing plist request")
         var body: [String: PropertyListValue] = [
             "clientId": .string(configuration.clientID),
             "protocolVersion": .string(configuration.protocolVersion),
@@ -32,14 +37,15 @@ public actor DeveloperServicesTransport {
         ]
 
         if requiresTeam {
-            guard let teamID = session.teamID, !teamID.isEmpty else {
+            guard let selectedTeamID = teamID ?? session.teamID, !selectedTeamID.isEmpty else {
                 throw DeveloperCoreError.missingTeam
             }
-            body["teamId"] = .string(teamID)
+            body["teamId"] = .string(selectedTeamID)
         }
         body.merge(parameters) { _, newValue in newValue }
 
         let endpoint = try makeEndpoint(action: action)
+        logHandler?.record("Developer Services \(action): POST \(endpoint.absoluteString)")
         var request = URLRequest(url: endpoint)
         request.httpMethod = "POST"
         request.httpBody = try PropertyListSerialization.data(
@@ -49,14 +55,45 @@ public actor DeveloperServicesTransport {
         )
 
         let anisette = try await anisetteProvider.fetch(forceRefresh: false)
+        logHandler?.record("Developer Services \(action): applying authenticated headers; values hidden")
         applyAuthenticationHeaders(to: &request, anisette: anisette)
 
         let (data, response) = try await urlSession.data(for: request)
         guard let httpResponse = response as? HTTPURLResponse else {
+            logHandler?.record("Developer Services \(action): response was not HTTP")
             throw DeveloperCoreError.malformedResponse("Missing HTTP response")
         }
+        let contentType = httpResponse.value(forHTTPHeaderField: "Content-Type") ?? "unknown"
+        logHandler?.record(
+            "Developer Services \(action): HTTP \(httpResponse.statusCode), Content-Type: \(contentType), response bytes: \(data.count)"
+        )
 
-        let payload = try decodeDictionary(data)
+        if httpResponse.statusCode == 401 || httpResponse.statusCode == 403 {
+            logHandler?.record("Developer Services \(action): authentication rejected with HTTP \(httpResponse.statusCode)")
+            throw DeveloperCoreError.sessionExpired("Developer Services returned HTTP \(httpResponse.statusCode). Sign in again.")
+        }
+
+        guard (200..<300).contains(httpResponse.statusCode) else {
+            logHandler?.record("Developer Services \(action): rejected with HTTP \(httpResponse.statusCode)")
+            throw DeveloperCoreError.requestFailed(
+                status: httpResponse.statusCode,
+                message: "Content-Type: \(contentType); response bytes: \(data.count)"
+            )
+        }
+
+        let payload: [String: PropertyListValue]
+        do {
+            payload = try decodeDictionary(data)
+        } catch {
+            let prefix = data.prefix(16).map { String(format: "%02x", $0) }.joined(separator: " ")
+            logHandler?.record(
+                "Developer Services \(action): plist parse failed; first bytes hex: \(prefix.isEmpty ? "none" : prefix)"
+            )
+            throw DeveloperCoreError.malformedResponse(
+                "Invalid plist response (HTTP \(httpResponse.statusCode), Content-Type: \(contentType), response bytes: \(data.count), first bytes: \(prefix.isEmpty ? "none" : prefix))"
+            )
+        }
+        logHandler?.record("Developer Services \(action): plist keys [\(payload.keys.sorted().joined(separator: ", "))]")
         let resultCode = integer(payload["resultCode"] ?? payload["resultcode"])
         let userMessage = string(payload["userString"] ?? payload["resultString"]) ?? ""
 
@@ -65,12 +102,16 @@ public actor DeveloperServicesTransport {
             resultCode: resultCode,
             userMessage: userMessage
         ) {
+            logHandler?.record("Developer Services \(action): session expired; resultCode \(resultCode.map { String($0) } ?? "none")")
             throw DeveloperCoreError.sessionExpired(userMessage)
         }
 
-        guard (200..<300).contains(httpResponse.statusCode) else {
-            throw DeveloperCoreError.requestFailed(status: httpResponse.statusCode, message: userMessage)
+        if let resultCode, resultCode != 0 {
+            logHandler?.record("Developer Services \(action): Apple returned resultCode \(resultCode)")
+            let detail = userMessage.isEmpty ? "resultCode \(resultCode)" : "resultCode \(resultCode): \(userMessage)"
+            throw DeveloperCoreError.requestFailed(status: httpResponse.statusCode, message: detail)
         }
+        logHandler?.record("Developer Services \(action): request completed successfully")
         return payload
     }
 
