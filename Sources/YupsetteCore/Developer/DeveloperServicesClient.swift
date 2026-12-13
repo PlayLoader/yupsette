@@ -8,18 +8,20 @@ public actor DeveloperServicesClient {
         session: AppleSession,
         anisetteProvider: any AnisetteProvider,
         configuration: DeveloperAPIConfiguration = .init(),
-        urlSession: URLSession = .shared
+        urlSession: URLSession = .shared,
+        logHandler: AuthLogHandler? = nil
     ) {
         transport = DeveloperServicesTransport(
             session: session,
             anisetteProvider: anisetteProvider,
             configuration: configuration,
-            urlSession: urlSession
+            urlSession: urlSession,
+            logHandler: logHandler
         )
     }
 
     public func listTeams() async throws -> [DeveloperTeam] {
-        let response = try await transport.requestPlist(action: "account/listTeams.action")
+        let response = try await transport.requestPlist(action: "listTeams.action")
         return try records(in: response, key: "teams").compactMap { item in
             guard let id = item.string("teamId"), let name = item.string("name") else { return nil }
             return DeveloperTeam(id: id, name: name, type: item.string("type"))
@@ -32,7 +34,7 @@ public actor DeveloperServicesClient {
         var appIDs: [DeveloperAppID] = []
         while true {
             let response = try await transport.requestPlist(
-                action: "account/ios/identifiers/listAppIds.action",
+                action: "ios/listAppIds.action",
                 parameters: [
                     "pageNumber": .integer(Int64(page)),
                     "pageSize": .integer(Int64(pageSize)),

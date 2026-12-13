@@ -22,6 +22,7 @@ final class LoginViewModel: ObservableObject {
     private var authService: (any AppleAuthService)?
     private var sessionStore: KeychainAppleSessionStore?
     private var anisetteProvider: RemoteAnisetteProvider?
+    private var authLogHandler: AuthLogHandler?
     private var configurationError: String?
     private let userID: String
     private let deviceID: String
@@ -176,6 +177,7 @@ final class LoginViewModel: ObservableObject {
         authService = nil
         sessionStore = nil
         anisetteProvider = nil
+        authLogHandler = nil
         configurationError = nil
         guard let endpoint = URL(string: endpointString.trimmingCharacters(in: .whitespacesAndNewlines)) else {
             configurationError = "Enter a valid HTTPS Anisette URL."
@@ -185,6 +187,7 @@ final class LoginViewModel: ObservableObject {
             let logHandler = AuthLogHandler { [weak self] message in
                 Task { @MainActor [weak self] in self?.appendLiveLog(message) }
             }
+            authLogHandler = logHandler
             let anisette = try RemoteAnisetteProvider(endpoint: endpoint, logHandler: logHandler)
             anisetteProvider = anisette
             let gsa = GSATransport(
@@ -231,7 +234,11 @@ final class LoginViewModel: ObservableObject {
         developerStatus = "Loading teams…"
         appendLiveLog("Loading Apple Developer teams")
         do {
-            let client = DeveloperServicesClient(session: session, anisetteProvider: anisetteProvider)
+            let client = DeveloperServicesClient(
+                session: session,
+                anisetteProvider: anisetteProvider,
+                logHandler: authLogHandler
+            )
             let teams = try await client.listTeams()
             developerTeams = teams
             guard !teams.isEmpty else {
@@ -270,7 +277,11 @@ final class LoginViewModel: ObservableObject {
         developerStatus = "Loading App IDs for \(team.name)…"
         defer { isBusy = false }
         do {
-            let client = DeveloperServicesClient(session: updatedSession, anisetteProvider: anisetteProvider)
+            let client = DeveloperServicesClient(
+                session: updatedSession,
+                anisetteProvider: anisetteProvider,
+                logHandler: authLogHandler
+            )
             developerAppIDs = try await client.listAppIDs(teamID: team.id)
             developerStatus = "Loaded \(developerAppIDs.count) App IDs."
             appendLiveLog("Loaded \(developerAppIDs.count) App IDs for team \(team.id)")
