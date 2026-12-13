@@ -61,7 +61,10 @@ public actor DeveloperServicesClient {
         key: String
     ) throws -> [[String: PropertyListValue]] {
         guard case .array(let values)? = response[key] else {
-            throw DeveloperCoreError.malformedResponse("Apple's response did not contain \(key)")
+            let responseKeys = response.keys.sorted().joined(separator: ", ")
+            throw DeveloperCoreError.malformedResponse(
+                "expected \(key); received keys: \(responseKeys.isEmpty ? "none" : responseKeys)"
+            )
         }
         return values.compactMap { value in
             guard case .dictionary(let record) = value else { return nil }

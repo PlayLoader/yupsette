@@ -73,7 +73,8 @@ public actor DeveloperServicesTransport {
             throw DeveloperCoreError.requestFailed(status: httpResponse.statusCode, message: userMessage)
         }
         if let resultCode, resultCode != 0 {
-            throw DeveloperCoreError.requestFailed(status: httpResponse.statusCode, message: userMessage)
+            let detail = userMessage.isEmpty ? "resultCode \(resultCode)" : "resultCode \(resultCode): \(userMessage)"
+            throw DeveloperCoreError.requestFailed(status: httpResponse.statusCode, message: detail)
         }
         return payload
     }
