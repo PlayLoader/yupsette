@@ -23,15 +23,15 @@ public enum TwoFactorTransportError: Error, Sendable, Equatable {
 public actor TwoFactorTransport {
     private let anisetteProvider: any AnisetteProvider
     private let urlSession: URLSession
-    private let clientInfo: String
-    private let userAgent: String
+    private let clientInfo: String?
+    private let userAgent: String?
     private let xcodeVersion: String
     private let logHandler: AuthLogHandler?
 
     public init(
         anisetteProvider: any AnisetteProvider,
-        clientInfo: String = "<PC> <Windows;6.2(0,0);9200> <com.apple.AuthKit/1 (com.apple.iTunes/12.12.4.1)>",
-        userAgent: String = "akd/1.0 CFNetwork/808.1.4",
+        clientInfo: String? = nil,
+        userAgent: String? = nil,
         xcodeVersion: String = "27.0 (27A5218g)",
         urlSession: URLSession = .shared,
         logHandler: AuthLogHandler? = nil
@@ -192,13 +192,20 @@ public actor TwoFactorTransport {
         extraHeaders: [String: String] = [:]
     ) async throws -> (Data, HTTPURLResponse) {
         guard url.scheme?.lowercased() == "https",
-              ![clientInfo, userAgent, xcodeVersion, dsid, idmsToken].contains(where: {
+              ![xcodeVersion, dsid, idmsToken].contains(where: {
                   $0.contains("\r") || $0.contains("\n")
               }) else {
             throw TwoFactorTransportError.invalidConfiguration
         }
         logHandler?.record("2FA: \(method) request started")
         let anisette = try await anisetteProvider.fetch(forceRefresh: false)
+        let clientInfo = self.clientInfo ?? GSATransport.fixClientInfo(anisette["X-MMe-Client-Info"])
+        let userAgent = self.userAgent ?? GSATransport.userAgent(for: clientInfo)
+        guard ![clientInfo, userAgent].contains(where: {
+            $0.contains("\r") || $0.contains("\n")
+        }) else {
+            throw TwoFactorTransportError.invalidConfiguration
+        }
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.timeoutInterval = 15
