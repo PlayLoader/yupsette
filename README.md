@@ -18,6 +18,19 @@ let headers = try await anisette.fetchHeaders()
 
 The bridge requires `X-Apple-I-MD-M`, limits the response size, and keeps normal TLS checks enabled. Apps can also provide their own `AnisetteProvider`.
 
+### Anisette v3 servers
+
+For SideStore-compatible v3 servers, use `RemoteAnisetteV3Provider`. It provisions a client identity and stores the state in the app's Keychain. Its `server` value is the v3 server base URL (not a flat JSON header endpoint):
+
+```swift
+let anisette = try RemoteAnisetteV3Provider(
+    server: URL(string: "https://ani.sidestore.io")!,
+    stateStore: KeychainAnisetteV3StateStore()
+)
+```
+
+The provider requires the v3 `get_headers` response to contain nonempty `X-Apple-I-MD-M` and `X-Apple-I-MD` values. It returns an error if either is missing; it does not fabricate or bypass those headers. The SwiftUI login app has a provider picker for the flat JSON endpoint and Anisette v3 modes.
+
 ## Keep in mind
 
 - Sessions use device-only Keychain storage. Raw passwords and developer secrets should stay out of disk and logs.
@@ -31,6 +44,6 @@ Fortiva is licensed under GPL-3.0-or-later. See [NOTICE](NOTICE) and [LICENSE](L
 
 ## SwiftUI login app
 
-`YupsetteLogin/YupsetteLogin.xcodeproj` contains a minimal black iOS login app that uses this package for Apple ID sign-in, trusted-device/SMS verification, and Keychain-backed sessions. Enter the HTTPS anisette endpoint in the app's **Anisette URL** field and tap **Save Anisette URL**. The value is stored in app preferences and must return a JSON object of string headers, including `X-Apple-I-MD-M`. A build can also provide the `AnisetteEndpoint` Info.plist setting as its initial value.
+`YupsetteLogin/YupsetteLogin.xcodeproj` contains a minimal black iOS login app that uses this package for Apple ID sign-in, trusted-device/SMS verification, and Keychain-backed sessions. Choose **JSON endpoint** for a flat JSON header endpoint or **Anisette v3** for a SideStore-compatible v3 server, enter its HTTPS URL, and tap **Save Anisette Provider**. The provider choice and URL are stored in app preferences. A build can also provide the `AnisetteEndpoint` Info.plist setting as the initial URL.
 
 Build it in Xcode with the `YupsetteLogin` scheme, or run `xcodebuild -project YupsetteLogin/YupsetteLogin.xcodeproj -scheme YupsetteLogin -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build` on macOS.

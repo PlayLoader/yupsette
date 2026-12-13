@@ -3,6 +3,20 @@ import Foundation
 import UIKit
 import YupsetteCore
 
+enum AnisetteProviderKind: String, CaseIterable, Identifiable, Hashable {
+    case jsonEndpoint
+    case anisetteV3
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .jsonEndpoint: "JSON endpoint"
+        case .anisetteV3: "Anisette v3"
+        }
+    }
+}
+
 @MainActor
 final class LoginViewModel: ObservableObject {
     @Published private(set) var session: AppleSession?
@@ -12,6 +26,7 @@ final class LoginViewModel: ObservableObject {
     @Published var errorMessage: String?
     @Published private(set) var diagnosticDetails: String?
     @Published var anisetteEndpoint: String
+    @Published var anisetteProviderKind: AnisetteProviderKind
     @Published private(set) var endpointStatus: String?
     @Published private(set) var liveLogs: [String] = []
     @Published private(set) var developerTeams: [DeveloperTeam] = []
@@ -26,7 +41,7 @@ final class LoginViewModel: ObservableObject {
 
     private var authService: (any AppleAuthService)?
     private var sessionStore: KeychainAppleSessionStore?
-    private var anisetteProvider: RemoteAnisetteProvider?
+    private var anisetteProvider: (any AnisetteProvider)?
     private var authLogHandler: AuthLogHandler?
     private var configurationError: String?
     private let userID: String
@@ -48,7 +63,8 @@ final class LoginViewModel: ObservableObject {
             ?? (Bundle.main.object(forInfoDictionaryKey: "AnisetteEndpoint") as? String)
             ?? ""
         anisetteEndpoint = endpoint
-        configureService(endpoint: anisetteEndpoint)
+        anisetteProviderKind = AnisetteProviderKind(rawValue: defaults.string(forKey: "anisetteProviderKind") ?? "") ?? .jsonEndpoint
+        configureService(endpoint: anisetteEndpoint, kind: anisetteProviderKind)
         if authService != nil { Task { await restoreSession() } }
     }
 
@@ -66,15 +82,16 @@ final class LoginViewModel: ObservableObject {
         let value = anisetteEndpoint.trimmingCharacters(in: .whitespacesAndNewlines)
         anisetteEndpoint = value
         UserDefaults.standard.set(value, forKey: "anisetteEndpoint")
+        UserDefaults.standard.set(anisetteProviderKind.rawValue, forKey: "anisetteProviderKind")
         endpointStatus = nil
         errorMessage = nil
         successMessage = nil
         diagnosticDetails = nil
-        appendLiveLog("Saving Anisette provider configuration")
-        configureService(endpoint: value)
+        appendLiveLog("Saving \(anisetteProviderKind.title) configuration")
+        configureService(endpoint: value, kind: anisetteProviderKind)
         if authService != nil {
-            appendLiveLog("Anisette provider configuration saved")
-            endpointStatus = "Anisette URL saved."
+            appendLiveLog("\(anisetteProviderKind.title) configuration saved")
+            endpointStatus = "Anisette provider saved."
         } else {
             errorMessage = configurationError
             appendLiveLog("Anisette provider configuration failed")
@@ -178,13 +195,15 @@ final class LoginViewModel: ObservableObject {
         Task { try? await authService?.signOut() }
     }
 
-    private func configureService(endpoint endpointString: String) {
+    private func configureService(endpoint endpointString: String, kind: AnisetteProviderKind) {
         authService = nil
         sessionStore = nil
         anisetteProvider = nil
         authLogHandler = nil
         configurationError = nil
-        guard let endpoint = URL(string: endpointString.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+        guard let endpoint = URL(string: endpointString.trimmingCharacters(in: .whitespacesAndNewlines)),
+              endpoint.scheme?.lowercased() == "https",
+              endpoint.host != nil else {
             configurationError = "Enter a valid HTTPS Anisette URL."
             return
         }
@@ -193,7 +212,21 @@ final class LoginViewModel: ObservableObject {
                 Task { @MainActor [weak self] in self?.appendLiveLog(message) }
             }
             authLogHandler = logHandler
-            let anisette = try RemoteAnisetteProvider(endpoint: endpoint, logHandler: logHandler)
+            let anisette: any AnisetteProvider
+            switch kind {
+            case .jsonEndpoint:
+                anisette = try RemoteAnisetteProvider(endpoint: endpoint, logHandler: logHandler)
+            case .anisetteV3:
+                let stateStore = KeychainAnisetteV3StateStore(
+                    service: Bundle.main.bundleIdentifier ?? "YupsetteLogin",
+                    account: "anisette-v3-state"
+                )
+                anisette = try RemoteAnisetteV3Provider(
+                    server: endpoint,
+                    stateStore: stateStore,
+                    logHandler: logHandler
+                )
+            }
             anisetteProvider = anisette
             let gsa = GSATransport(
                 anisetteProvider: anisette, userID: userID, deviceID: deviceID, logHandler: logHandler
@@ -211,8 +244,8 @@ final class LoginViewModel: ObservableObject {
                 logHandler: logHandler
             )
         } catch {
-            configurationError = "Anisette URL must be a valid HTTPS URL."
-            appendLiveLog("Anisette provider URL validation failed")
+            configurationError = Self.message(for: error)
+            appendLiveLog("\(kind.title) provider configuration failed")
         }
     }
 
@@ -389,6 +422,30 @@ final class LoginViewModel: ObservableObject {
     }
 
     private static func message(for error: Error) -> String {
+        if let error = error as? AnisetteV3Error {
+            switch error {
+            case .invalidServer:
+                return "Anisette v3 server must be a valid HTTPS URL."
+            case .httpStatus(let status):
+                return "Anisette v3 server returned HTTP \(status)."
+            case .responseTooLarge:
+                return "Anisette v3 server response is too large."
+            case .invalidClientInfo:
+                return "Anisette v3 server returned invalid client information."
+            case .invalidProvisioningLookup:
+                return "Apple returned invalid Anisette provisioning details."
+            case .appleProvisioningFailed(let detail):
+                return "Apple Anisette provisioning failed: \(detail)"
+            case .provisioningFailed(let detail):
+                return "Anisette v3 provisioning failed: \(detail)"
+            case .unexpectedMessage(let detail):
+                return "Anisette v3 server returned an unexpected response: \(detail)"
+            case .headersFailed(let detail):
+                return "Anisette v3 could not provide authentication headers: \(detail)"
+            case .timedOut:
+                return "Anisette v3 provisioning timed out. Check the server and try again."
+            }
+        }
         if let error = error as? RemoteAnisetteError {
             switch error {
             case .invalidEndpoint:

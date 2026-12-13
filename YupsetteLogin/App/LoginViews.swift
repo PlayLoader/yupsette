@@ -12,7 +12,18 @@ struct LoginView: View {
         ScrollView {
         VStack(spacing: 14) {
             Spacer()
-            TextField("Anisette URL (HTTPS)", text: $model.anisetteEndpoint)
+            Picker("Anisette provider", selection: $model.anisetteProviderKind) {
+                ForEach(AnisetteProviderKind.allCases) { kind in
+                    Text(kind.title).tag(kind)
+                }
+            }
+            .pickerStyle(.segmented)
+            .disabled(model.isBusy)
+
+            TextField(
+                model.anisetteProviderKind == .anisetteV3 ? "Anisette v3 server URL (HTTPS)" : "Anisette JSON URL (HTTPS)",
+                text: $model.anisetteEndpoint
+            )
                 .keyboardType(.URL)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -20,7 +31,14 @@ struct LoginView: View {
                 .loginField()
                 .onSubmit { model.saveAnisetteEndpoint() }
 
-            Button("Save Anisette URL") {
+            Text(model.anisetteProviderKind == .anisetteV3
+                 ? "Anisette v3 provisions a client identity and stores it in this app’s Keychain."
+                 : "The JSON endpoint must return Anisette headers as string values.")
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.55))
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            Button("Save Anisette Provider") {
                 model.saveAnisetteEndpoint()
             }
             .font(.footnote.weight(.semibold))
