@@ -14,9 +14,14 @@ final class LoginViewModel: ObservableObject {
     @Published var anisetteEndpoint: String
     @Published private(set) var endpointStatus: String?
     @Published private(set) var liveLogs: [String] = []
+    @Published private(set) var developerTeams: [DeveloperTeam] = []
+    @Published private(set) var developerAppIDs: [DeveloperAppID] = []
+    @Published private(set) var selectedTeamID: String?
+    @Published private(set) var developerStatus: String?
 
     private var authService: (any AppleAuthService)?
     private var sessionStore: KeychainAppleSessionStore?
+    private var anisetteProvider: RemoteAnisetteProvider?
     private var configurationError: String?
     private let userID: String
     private let deviceID: String
@@ -91,6 +96,7 @@ final class LoginViewModel: ObservableObject {
                     session = savedSession
                     successMessage = "Signed in successfully. Your session is saved on this device."
                     appendLiveLog("Sign-in completed successfully")
+                    await refreshDeveloperData()
                 case .challenge(let challenge):
                     self.challenge = challenge
                     appendLiveLog("Sign-in requires two-factor verification (\(challenge.method == .sms ? "SMS" : "trusted device"))")
@@ -117,6 +123,7 @@ final class LoginViewModel: ObservableObject {
                 self.challenge = nil
                 successMessage = "Two-factor verification complete. You are signed in."
                 appendLiveLog("Two-factor verification succeeded")
+                await refreshDeveloperData()
             } catch {
                 errorMessage = Self.message(for: error)
                 successMessage = nil
@@ -168,6 +175,7 @@ final class LoginViewModel: ObservableObject {
     private func configureService(endpoint endpointString: String) {
         authService = nil
         sessionStore = nil
+        anisetteProvider = nil
         configurationError = nil
         guard let endpoint = URL(string: endpointString.trimmingCharacters(in: .whitespacesAndNewlines)) else {
             configurationError = "Enter a valid HTTPS Anisette URL."
@@ -178,6 +186,7 @@ final class LoginViewModel: ObservableObject {
                 Task { @MainActor [weak self] in self?.appendLiveLog(message) }
             }
             let anisette = try RemoteAnisetteProvider(endpoint: endpoint, logHandler: logHandler)
+            anisetteProvider = anisette
             let gsa = GSATransport(
                 anisetteProvider: anisette, userID: userID, deviceID: deviceID, logHandler: logHandler
             )
@@ -205,9 +214,70 @@ final class LoginViewModel: ObservableObject {
             if let saved, !saved.isExpired {
                 session = saved
                 successMessage = "Signed in session restored from this device."
+                await refreshDeveloperData()
             }
         } catch {
             errorMessage = Self.message(for: error)
+        }
+    }
+
+    func refreshDeveloperData() async {
+        guard let session, let anisetteProvider else {
+            developerStatus = "Sign in to load Developer Services data."
+            return
+        }
+        isBusy = true
+        defer { isBusy = false }
+        developerStatus = "Loading teams…"
+        appendLiveLog("Loading Apple Developer teams")
+        do {
+            let client = DeveloperServicesClient(session: session, anisetteProvider: anisetteProvider)
+            let teams = try await client.listTeams()
+            developerTeams = teams
+            guard !teams.isEmpty else {
+                developerAppIDs = []
+                selectedTeamID = nil
+                developerStatus = "No developer teams are available for this account."
+                return
+            }
+            let chosen = teams.first(where: { $0.id == session.teamID }) ?? teams[0]
+            selectedTeamID = chosen.id
+            var updatedSession = session
+            updatedSession.teamID = chosen.id
+            updatedSession.teamName = chosen.name
+            self.session = updatedSession
+            try await sessionStore?.save(updatedSession)
+            developerStatus = "Loading App IDs for \(chosen.name)…"
+            developerAppIDs = try await client.listAppIDs(teamID: chosen.id)
+            developerStatus = "Loaded \(developerAppIDs.count) App IDs."
+            appendLiveLog("Loaded \(teams.count) teams and \(developerAppIDs.count) App IDs")
+        } catch {
+            developerStatus = Self.message(for: error)
+            appendLiveLog("Developer Services read failed: \(error.localizedDescription)")
+        }
+    }
+
+    func selectDeveloperTeam(_ teamID: String) async {
+        guard let session, let anisetteProvider,
+              let team = developerTeams.first(where: { $0.id == teamID }) else { return }
+        selectedTeamID = teamID
+        var updatedSession = session
+        updatedSession.teamID = team.id
+        updatedSession.teamName = team.name
+        self.session = updatedSession
+        try? await sessionStore?.save(updatedSession)
+        isBusy = true
+        developerStatus = "Loading App IDs for \(team.name)…"
+        defer { isBusy = false }
+        do {
+            let client = DeveloperServicesClient(session: updatedSession, anisetteProvider: anisetteProvider)
+            developerAppIDs = try await client.listAppIDs(teamID: team.id)
+            developerStatus = "Loaded \(developerAppIDs.count) App IDs."
+            appendLiveLog("Loaded \(developerAppIDs.count) App IDs for team \(team.id)")
+        } catch {
+            developerAppIDs = []
+            developerStatus = Self.message(for: error)
+            appendLiveLog("App ID lookup failed: \(error.localizedDescription)")
         }
     }
 

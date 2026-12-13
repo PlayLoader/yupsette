@@ -8,6 +8,7 @@ struct LoginView: View {
     @State private var password = ""
 
     var body: some View {
+        ScrollView {
         VStack(spacing: 14) {
             Spacer()
             TextField("Anisette URL (HTTPS)", text: $model.anisetteEndpoint)
@@ -80,6 +81,10 @@ struct LoginView: View {
 
             LiveLogPanel(model: model)
 
+            if model.session != nil {
+                DeveloperIDsPanel(model: model)
+            }
+
             Button {
                 model.signIn(appleID: appleID, password: password)
             } label: {
@@ -95,6 +100,8 @@ struct LoginView: View {
             }
             .disabled(model.isBusy || appleID.isEmpty || password.isEmpty)
             Spacer()
+        }
+        .padding(.vertical, 20)
         }
         .padding(.horizontal, 28)
         .background(Color.black.ignoresSafeArea())
@@ -116,6 +123,93 @@ struct LoginView: View {
                 password = ""
             }
         }
+    }
+}
+
+private struct DeveloperIDsPanel: View {
+    @ObservedObject var model: LoginViewModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Developer IDs")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.8))
+                Spacer()
+                Button("Refresh") {
+                    Task { await model.refreshDeveloperData() }
+                }
+                .font(.caption.weight(.semibold))
+                .disabled(model.isBusy)
+            }
+
+            if let status = model.developerStatus {
+                Text(status)
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.65))
+                    .textSelection(.enabled)
+            }
+
+            if !model.developerTeams.isEmpty {
+                Text("Teams")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.7))
+                ForEach(model.developerTeams) { team in
+                    Button {
+                        Task { await model.selectDeveloperTeam(team.id) }
+                    } label: {
+                        HStack(alignment: .top) {
+                            Image(systemName: model.selectedTeamID == team.id ? "largecircle.fill.circle" : "circle")
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(team.name)
+                                Text(team.id)
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .textSelection(.enabled)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.white)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(model.isBusy)
+                }
+
+                Text("App IDs (\(model.developerAppIDs.count))")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.7))
+                    .padding(.top, 4)
+                if model.developerAppIDs.isEmpty {
+                    Text("No App IDs found for this team.")
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.55))
+                } else {
+                    ForEach(Array(model.developerAppIDs.enumerated()), id: \.offset) { entry in
+                        let app = entry.element
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(app.name)
+                                .font(.caption)
+                                .foregroundStyle(.white)
+                            Text(app.bundleIdentifier)
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(.white.opacity(0.72))
+                                .textSelection(.enabled)
+                            if let id = app.id {
+                                Text("ID: \(id)")
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .foregroundStyle(.white.opacity(0.5))
+                                    .textSelection(.enabled)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 4)
+                    }
+                }
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
     }
 }
 

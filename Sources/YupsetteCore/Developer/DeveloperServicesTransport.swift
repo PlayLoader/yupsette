@@ -22,7 +22,8 @@ public actor DeveloperServicesTransport {
     public func requestPlist(
         action: String,
         parameters: [String: PropertyListValue] = [:],
-        requiresTeam: Bool = false
+        requiresTeam: Bool = false,
+        teamID: String? = nil
     ) async throws -> [String: PropertyListValue] {
         var body: [String: PropertyListValue] = [
             "clientId": .string(configuration.clientID),
@@ -32,10 +33,10 @@ public actor DeveloperServicesTransport {
         ]
 
         if requiresTeam {
-            guard let teamID = session.teamID, !teamID.isEmpty else {
+            guard let selectedTeamID = teamID ?? session.teamID, !selectedTeamID.isEmpty else {
                 throw DeveloperCoreError.missingTeam
             }
-            body["teamId"] = .string(teamID)
+            body["teamId"] = .string(selectedTeamID)
         }
         body.merge(parameters) { _, newValue in newValue }
 
@@ -69,6 +70,9 @@ public actor DeveloperServicesTransport {
         }
 
         guard (200..<300).contains(httpResponse.statusCode) else {
+            throw DeveloperCoreError.requestFailed(status: httpResponse.statusCode, message: userMessage)
+        }
+        if let resultCode, resultCode != 0 {
             throw DeveloperCoreError.requestFailed(status: httpResponse.statusCode, message: userMessage)
         }
         return payload
