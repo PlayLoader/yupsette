@@ -23,14 +23,14 @@ public enum TwoFactorTransportError: Error, Sendable, Equatable {
 public actor TwoFactorTransport {
     private let anisetteProvider: any AnisetteProvider
     private let urlSession: URLSession
-    private let clientInfo: String
-    private let userAgent: String
+    private let clientInfo: String?
+    private let userAgent: String?
     private let xcodeVersion: String
 
     public init(
         anisetteProvider: any AnisetteProvider,
-        clientInfo: String = "<PC> <Windows;6.2(0,0);9200> <com.apple.AuthKit/1 (com.apple.iTunes/12.12.4.1)>",
-        userAgent: String = "akd/1.0 CFNetwork/808.1.4",
+        clientInfo: String? = nil,
+        userAgent: String? = nil,
         xcodeVersion: String = "27.0 (27A5218g)",
         urlSession: URLSession = .shared
     ) {
@@ -188,13 +188,15 @@ public actor TwoFactorTransport {
         accept: String = "application/x-buddyml",
         extraHeaders: [String: String] = [:]
     ) async throws -> (Data, HTTPURLResponse) {
+        let anisette = try await anisetteProvider.fetch(forceRefresh: false)
+        let clientInfo = clientInfo ?? GSATransport.fixClientInfo(anisette["X-MMe-Client-Info"])
+        let userAgent = userAgent ?? GSATransport.userAgent(for: clientInfo)
         guard url.scheme?.lowercased() == "https",
               ![clientInfo, userAgent, xcodeVersion, dsid, idmsToken].contains(where: {
                   $0.contains("\r") || $0.contains("\n")
               }) else {
             throw TwoFactorTransportError.invalidConfiguration
         }
-        let anisette = try await anisetteProvider.fetch(forceRefresh: false)
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.timeoutInterval = 15
@@ -205,7 +207,6 @@ public actor TwoFactorTransport {
         request.setValue("en-us", forHTTPHeaderField: "Accept-Language")
         request.setValue("com.apple.gs.xcode.auth", forHTTPHeaderField: "X-Apple-App-Info")
         request.setValue(xcodeVersion, forHTTPHeaderField: "X-Xcode-Version")
-        request.setValue(clientInfo, forHTTPHeaderField: "X-Mme-Client-Info")
         request.setValue(clientInfo, forHTTPHeaderField: "X-MMe-Client-Info")
         request.setValue(Data("\(dsid):\(idmsToken)".utf8).base64EncodedString(), forHTTPHeaderField: "X-Apple-Identity-Token")
         request.setValue(dsid, forHTTPHeaderField: "X-Apple-I-DSID")
