@@ -26,19 +26,22 @@ public actor TwoFactorTransport {
     private let clientInfo: String
     private let userAgent: String
     private let xcodeVersion: String
+    private let logHandler: AuthLogHandler?
 
     public init(
         anisetteProvider: any AnisetteProvider,
         clientInfo: String = "<PC> <Windows;6.2(0,0);9200> <com.apple.AuthKit/1 (com.apple.iTunes/12.12.4.1)>",
         userAgent: String = "akd/1.0 CFNetwork/808.1.4",
         xcodeVersion: String = "27.0 (27A5218g)",
-        urlSession: URLSession = .shared
+        urlSession: URLSession = .shared,
+        logHandler: AuthLogHandler? = nil
     ) {
         self.anisetteProvider = anisetteProvider
         self.clientInfo = clientInfo
         self.userAgent = userAgent
         self.xcodeVersion = xcodeVersion
         self.urlSession = urlSession
+        self.logHandler = logHandler
     }
 
     @discardableResult
@@ -194,6 +197,7 @@ public actor TwoFactorTransport {
               }) else {
             throw TwoFactorTransportError.invalidConfiguration
         }
+        logHandler?.record("2FA: \(method) request started")
         let anisette = try await anisetteProvider.fetch(forceRefresh: false)
         var request = URLRequest(url: url)
         request.httpMethod = method
@@ -239,6 +243,7 @@ public actor TwoFactorTransport {
         guard let response = response as? HTTPURLResponse else {
             throw TwoFactorTransportError.nonHTTPResponse
         }
+        logHandler?.record("2FA: \(method) request returned HTTP \(response.statusCode)")
         return (data, response)
     }
 

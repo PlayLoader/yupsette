@@ -78,6 +78,8 @@ struct LoginView: View {
                 .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
             }
 
+            LiveLogPanel(model: model)
+
             Button {
                 model.signIn(appleID: appleID, password: password)
             } label: {
@@ -114,6 +116,57 @@ struct LoginView: View {
                 password = ""
             }
         }
+    }
+}
+
+private struct LiveLogPanel: View {
+    @ObservedObject var model: LoginViewModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Live debug log")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.75))
+                Spacer()
+                Button("Copy") {
+                    UIPasteboard.general.string = model.liveLogText
+                }
+                .disabled(model.liveLogs.isEmpty)
+                Button("Clear") { model.clearLiveLogs() }
+                    .disabled(model.liveLogs.isEmpty)
+            }
+            .font(.caption)
+            .foregroundStyle(.white)
+
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 4) {
+                        ForEach(model.liveLogs.indices, id: \.self) { index in
+                            Text(model.liveLogs[index])
+                                .font(.system(size: 10, design: .monospaced))
+                                .foregroundStyle(.white.opacity(0.78))
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .id(index)
+                        }
+                        if model.liveLogs.isEmpty {
+                            Text("Authentication progress will appear here.")
+                                .font(.system(size: 10, design: .monospaced))
+                                .foregroundStyle(.white.opacity(0.45))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
+                .onChange(of: model.liveLogs.count) { count in
+                    if count > 0 { proxy.scrollTo(count - 1, anchor: .bottom) }
+                }
+            }
+            .frame(height: 105)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
     }
 }
 
@@ -168,6 +221,8 @@ private struct TwoFactorView: View {
                     .font(.footnote)
                     .foregroundStyle(.red)
             }
+            LiveLogPanel(model: model)
+
             Button("Verify") { model.verify(code: code) }
                 .font(.body.weight(.semibold))
                 .frame(maxWidth: .infinity)

@@ -17,13 +17,15 @@ public actor RemoteAnisetteProvider: AnisetteProvider {
     private let requestHeaders: [String: String]
     private let urlSession: URLSession
     private let maximumResponseBytes: Int
+    private let logHandler: AuthLogHandler?
 
     public init(
         endpoint: URL,
         requestHeaders: [String: String] = [:],
         urlSession: URLSession = .shared,
         allowsInsecureHTTP: Bool = false,
-        maximumResponseBytes: Int = 1_048_576
+        maximumResponseBytes: Int = 1_048_576,
+        logHandler: AuthLogHandler? = nil
     ) throws {
         guard let scheme = endpoint.scheme?.lowercased(),
               (scheme == "https" || (scheme == "http" && allowsInsecureHTTP)),
@@ -42,11 +44,13 @@ public actor RemoteAnisetteProvider: AnisetteProvider {
         self.requestHeaders = requestHeaders
         self.urlSession = urlSession
         self.maximumResponseBytes = maximumResponseBytes
+        self.logHandler = logHandler
     }
 
     public func fetch(forceRefresh: Bool = false) async throws -> AnisetteHeaders {
         // No cache here; every call fetches fresh headers.
         _ = forceRefresh
+        logHandler?.record("Anisette: requesting fresh headers")
         var request = URLRequest(url: endpoint)
         request.httpMethod = "GET"
         request.timeoutInterval = 15
@@ -59,6 +63,7 @@ public actor RemoteAnisetteProvider: AnisetteProvider {
         guard let response = response as? HTTPURLResponse else {
             throw RemoteAnisetteError.nonHTTPResponse
         }
+        logHandler?.record("Anisette: HTTP \(response.statusCode)")
         guard (200..<300).contains(response.statusCode) else {
             throw RemoteAnisetteError.httpStatus(response.statusCode)
         }
@@ -85,6 +90,7 @@ public actor RemoteAnisetteProvider: AnisetteProvider {
         }) else {
             throw RemoteAnisetteError.missingRequiredHeader("X-Apple-I-MD-M")
         }
+        logHandler?.record("Anisette: received \(values.count) header values; values hidden")
         return AnisetteHeaders(values: values)
     }
 }

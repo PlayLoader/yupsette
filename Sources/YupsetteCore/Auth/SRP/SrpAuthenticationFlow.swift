@@ -29,8 +29,11 @@ public struct SrpAuthenticationResult: Sendable {
 
 public struct SrpAuthenticationFlow: Sendable {
     private static let logger = Logger(subsystem: "com.playloader.yupsette", category: "SRP")
+    private let logHandler: AuthLogHandler?
 
-    public init() {}
+    public init(logHandler: AuthLogHandler? = nil) {
+        self.logHandler = logHandler
+    }
 
     public func authenticate(
         using gsa: any GSARequesting,
@@ -38,6 +41,7 @@ public struct SrpAuthenticationFlow: Sendable {
         password: String
     ) async throws -> SrpAuthenticationResult {
         Self.logger.notice("SRP sign-in started")
+        logHandler?.record("SRP: authentication started")
         var srp = try SrpClient(username: appleID, password: password)
         let initResponse = try await gsa.request(
             operation: "init",
@@ -59,6 +63,7 @@ public struct SrpAuthenticationFlow: Sendable {
         }
         let challenge = try requiredStringOrBase64(initResponse["c"], field: "c")
         Self.logger.info("SRP challenge received: protocol=\(passwordProtocol, privacy: .public), iterations=\(iterations), saltBytes=\(salt.count), serverKeyBytes=\(serverPublicKey.count)")
+        logHandler?.record("SRP: challenge received (\(passwordProtocol), \(iterations) iterations)")
         let M1 = try srp.processChallenge(
             salt: salt,
             serverPublicKey: serverPublicKey,
@@ -66,6 +71,7 @@ public struct SrpAuthenticationFlow: Sendable {
             passwordProtocol: passwordProtocol
         )
         Self.logger.debug("SRP client proof computed; proof bytes=\(M1.count)")
+        logHandler?.record("SRP: client proof computed; proof value hidden")
 
         let completeResponse = try await gsa.request(
             operation: "complete",
@@ -89,6 +95,7 @@ public struct SrpAuthenticationFlow: Sendable {
             throw SrpAuthenticationError.serverProofRejected
         }
         Self.logger.notice("SRP server proof verified")
+        logHandler?.record("SRP: server proof verified")
         guard let sessionKey = srp.sessionKey else {
             throw SrpError.challengeNotProcessed
         }

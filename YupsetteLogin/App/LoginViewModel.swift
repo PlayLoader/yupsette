@@ -13,12 +13,15 @@ final class LoginViewModel: ObservableObject {
     @Published private(set) var diagnosticDetails: String?
     @Published var anisetteEndpoint: String
     @Published private(set) var endpointStatus: String?
+    @Published private(set) var liveLogs: [String] = []
 
     private var authService: (any AppleAuthService)?
     private var sessionStore: KeychainAppleSessionStore?
     private var configurationError: String?
     private let userID: String
     private let deviceID: String
+
+    var liveLogText: String { liveLogs.joined(separator: "\n") }
 
     init() {
         let defaults = UserDefaults.standard
@@ -38,6 +41,16 @@ final class LoginViewModel: ObservableObject {
         if authService != nil { Task { await restoreSession() } }
     }
 
+    func clearLiveLogs() {
+        liveLogs.removeAll()
+    }
+
+    private func appendLiveLog(_ message: String) {
+        let timestamp = Date.now.formatted(date: .omitted, time: .standard)
+        liveLogs.append("[\(timestamp)] \(message)")
+        if liveLogs.count > 300 { liveLogs.removeFirst(liveLogs.count - 300) }
+    }
+
     func saveAnisetteEndpoint() {
         let value = anisetteEndpoint.trimmingCharacters(in: .whitespacesAndNewlines)
         anisetteEndpoint = value
@@ -46,11 +59,14 @@ final class LoginViewModel: ObservableObject {
         errorMessage = nil
         successMessage = nil
         diagnosticDetails = nil
+        appendLiveLog("Saving Anisette provider configuration")
         configureService(endpoint: value)
         if authService != nil {
+            appendLiveLog("Anisette provider configuration saved")
             endpointStatus = "Anisette URL saved."
         } else {
             errorMessage = configurationError
+            appendLiveLog("Anisette provider configuration failed")
         }
     }
 
@@ -62,6 +78,7 @@ final class LoginViewModel: ObservableObject {
         errorMessage = nil
         successMessage = nil
         diagnosticDetails = nil
+        appendLiveLog("Sign-in requested")
         isBusy = true
         Task {
             defer { isBusy = false }
@@ -73,13 +90,16 @@ final class LoginViewModel: ObservableObject {
                     }
                     session = savedSession
                     successMessage = "Signed in successfully. Your session is saved on this device."
+                    appendLiveLog("Sign-in completed successfully")
                 case .challenge(let challenge):
                     self.challenge = challenge
+                    appendLiveLog("Sign-in requires two-factor verification (\(challenge.method == .sms ? "SMS" : "trusted device"))")
                 }
             } catch {
                 errorMessage = Self.message(for: error)
                 successMessage = nil
                 diagnosticDetails = Self.diagnosticDetails(for: error)
+                appendLiveLog("Sign-in failed; see diagnostics for safe response details")
             }
         }
     }
@@ -88,6 +108,7 @@ final class LoginViewModel: ObservableObject {
         guard let authService, let challenge else { return }
         errorMessage = nil
         diagnosticDetails = nil
+        appendLiveLog("Submitting two-factor verification")
         isBusy = true
         Task {
             defer { isBusy = false }
@@ -95,10 +116,12 @@ final class LoginViewModel: ObservableObject {
                 session = try await authService.completeTwoFactor(challengeID: challenge.id, code: code)
                 self.challenge = nil
                 successMessage = "Two-factor verification complete. You are signed in."
+                appendLiveLog("Two-factor verification succeeded")
             } catch {
                 errorMessage = Self.message(for: error)
                 successMessage = nil
                 diagnosticDetails = Self.diagnosticDetails(for: error)
+                appendLiveLog("Two-factor verification failed")
             }
         }
     }
@@ -111,8 +134,10 @@ final class LoginViewModel: ObservableObject {
             defer { isBusy = false }
             do {
                 self.challenge = try await authService.switchTwoFactorToSMS(challengeID: challenge.id)
+                appendLiveLog("Switched to SMS verification")
             } catch {
                 errorMessage = Self.message(for: error)
+                appendLiveLog("Could not switch to SMS verification")
             }
         }
     }
@@ -125,13 +150,16 @@ final class LoginViewModel: ObservableObject {
             defer { isBusy = false }
             do {
                 try await authService.resendTwoFactorCode(challengeID: challenge.id)
+                appendLiveLog("Requested another verification code")
             } catch {
                 errorMessage = Self.message(for: error)
+                appendLiveLog("Could not request another verification code")
             }
         }
     }
 
     func cancelChallenge() {
+        appendLiveLog("Two-factor challenge cancelled")
         challenge = nil
         errorMessage = nil
         Task { try? await authService?.signOut() }
@@ -146,9 +174,14 @@ final class LoginViewModel: ObservableObject {
             return
         }
         do {
-            let anisette = try RemoteAnisetteProvider(endpoint: endpoint)
-            let gsa = GSATransport(anisetteProvider: anisette, userID: userID, deviceID: deviceID)
-            let twoFactor = TwoFactorTransport(anisetteProvider: anisette)
+            let logHandler = AuthLogHandler { [weak self] message in
+                Task { @MainActor [weak self] in self?.appendLiveLog(message) }
+            }
+            let anisette = try RemoteAnisetteProvider(endpoint: endpoint, logHandler: logHandler)
+            let gsa = GSATransport(
+                anisetteProvider: anisette, userID: userID, deviceID: deviceID, logHandler: logHandler
+            )
+            let twoFactor = TwoFactorTransport(anisetteProvider: anisette, logHandler: logHandler)
             let store = KeychainAppleSessionStore(service: Bundle.main.bundleIdentifier ?? "YupsetteLogin")
             sessionStore = store
             authService = FortivaAppleAuthService(
@@ -157,10 +190,12 @@ final class LoginViewModel: ObservableObject {
                 anisetteProvider: anisette,
                 sessionStore: store,
                 userID: userID,
-                deviceID: deviceID
+                deviceID: deviceID,
+                logHandler: logHandler
             )
         } catch {
             configurationError = "Anisette URL must be a valid HTTPS URL."
+            appendLiveLog("Anisette provider URL validation failed")
         }
     }
 
