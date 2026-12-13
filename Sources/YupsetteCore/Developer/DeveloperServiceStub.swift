@@ -1,3 +1,5 @@
+import Foundation
+
 /// Not wired yet; the Developer Services calls are still TODO.
 public struct DeveloperServiceStub: DeveloperService {
     public init() {}
