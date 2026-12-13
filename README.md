@@ -18,6 +18,20 @@ let headers = try await anisette.fetchHeaders()
 
 The bridge requires `X-Apple-I-MD-M`, limits the response size, and keeps normal TLS checks enabled. Apps can also provide their own `AnisetteProvider`.
 
+### Anisette v3
+
+`RemoteAnisetteV3Provider` talks to SideStore v3 servers (anisette-v3-server, omnisette-server). Instead of sharing the server's identity, it provisions one for this client on first use and keeps it in the state store:
+
+```swift
+let anisette = try RemoteAnisetteV3Provider(
+    server: URL(string: "https://ani.sidestore.io")!,
+    stateStore: KeychainAnisetteV3StateStore()
+)
+let headers = try await anisette.fetch()
+```
+
+The stored identity also works with other v3 servers, so an app can switch servers without provisioning again. `reset()` forgets it.
+
 ## Developer Services API
 
 Pass an authenticated `AppleSession` and an anisette provider to `DeveloperServicesClient`. Select a team returned by Apple, then use the App ID returned by `listAppIDs` to download its provisioning profile:
