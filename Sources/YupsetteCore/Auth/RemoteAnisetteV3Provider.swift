@@ -29,6 +29,7 @@ public actor RemoteAnisetteV3Provider: AnisetteProvider {
     private let server: URL
     private let stateStore: any AnisetteV3StateStore
     private let networking: any AnisetteV3Networking
+    private let logHandler: AuthLogHandler?
     private let serial: String
     private let timeout: TimeInterval
     private let maximumResponseBytes = 1_048_576
@@ -41,6 +42,7 @@ public actor RemoteAnisetteV3Provider: AnisetteProvider {
         server: URL,
         stateStore: any AnisetteV3StateStore,
         networking: any AnisetteV3Networking = URLSessionAnisetteV3Networking(),
+        logHandler: AuthLogHandler? = nil,
         serial: String = "0",
         timeout: TimeInterval = 30
     ) throws {
@@ -50,20 +52,27 @@ public actor RemoteAnisetteV3Provider: AnisetteProvider {
         self.server = server
         self.stateStore = stateStore
         self.networking = networking
+        self.logHandler = logHandler
         self.serial = serial
         self.timeout = timeout
     }
 
     public func fetch(forceRefresh: Bool = false) async throws -> AnisetteHeaders {
         _ = forceRefresh
+        logHandler?.record("Anisette v3: preparing client identity")
         let info = try await loadClientInfo()
         let current = try await provisionedState(info: info)
         do {
-            return try await headers(for: current, info: info)
+            let headers = try await headers(for: current, info: info)
+            logHandler?.record("Anisette v3: authentication headers ready; values hidden")
+            return headers
         } catch AnisetteV3Error.headersFailed(let message) where message.contains("-45061") {
             // The server no longer accepts this identity; provision a new one once.
+            logHandler?.record("Anisette v3: server rejected the stored identity; reprovisioning")
             let fresh = try await provision(info: info, replacing: current)
-            return try await headers(for: fresh, info: info)
+            let headers = try await headers(for: fresh, info: info)
+            logHandler?.record("Anisette v3: authentication headers ready; values hidden")
+            return headers
         }
     }
 
@@ -95,8 +104,10 @@ public actor RemoteAnisetteV3Provider: AnisetteProvider {
 
     private func provision(info: ClientInfo, replacing old: AnisetteV3State?) async throws -> AnisetteV3State {
         if let provisioning {
+            logHandler?.record("Anisette v3: waiting for identity provisioning")
             return try await provisioning.value
         }
+        logHandler?.record("Anisette v3: provisioning client identity")
         let identity = AnisetteV3State(identifier: old?.identifier ?? AnisetteV3State.generate().identifier)
         let task = Task { try await self.runProvisioning(identity, info: info) }
         provisioning = task
@@ -105,6 +116,7 @@ public actor RemoteAnisetteV3Provider: AnisetteProvider {
         let provisioned = try await task.value
         try await stateStore.save(provisioned)
         state = provisioned
+        logHandler?.record("Anisette v3: provisioned identity saved to state store")
         return provisioned
     }
 
@@ -122,6 +134,7 @@ public actor RemoteAnisetteV3Provider: AnisetteProvider {
         }
         let loaded = ClientInfo(clientInfo: info, userAgent: agent)
         clientInfo = loaded
+        logHandler?.record("Anisette v3: client information received")
         return loaded
     }
 
@@ -149,6 +162,7 @@ public actor RemoteAnisetteV3Provider: AnisetteProvider {
             values["X-Apple-I-MD"] = otp
             values["X-Apple-I-MD-RINFO"] = object["X-Apple-I-MD-RINFO"] as? String ?? "17106176"
             values["X-Apple-I-SRL-NO"] = serial
+            logHandler?.record("Anisette v3: server returned required headers; values hidden")
             return AnisetteHeaders(values: values)
         case "GetHeadersError":
             throw AnisetteV3Error.headersFailed(object["message"] as? String ?? "unknown error")
@@ -293,7 +307,11 @@ public actor RemoteAnisetteV3Provider: AnisetteProvider {
     private func responseData(for request: URLRequest) async throws -> Data {
         let (data, response) = try await networking.data(for: request)
         if let response = response as? HTTPURLResponse, !(200..<300).contains(response.statusCode) {
+            logHandler?.record("Anisette v3: HTTP \(response.statusCode)")
             throw AnisetteV3Error.httpStatus(response.statusCode)
+        }
+        if let response = response as? HTTPURLResponse {
+            logHandler?.record("Anisette v3: HTTP \(response.statusCode), response bytes: \(data.count)")
         }
         guard data.count <= maximumResponseBytes else { throw AnisetteV3Error.responseTooLarge }
         return data

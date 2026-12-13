@@ -26,19 +26,22 @@ public actor TwoFactorTransport {
     private let clientInfo: String?
     private let userAgent: String?
     private let xcodeVersion: String
+    private let logHandler: AuthLogHandler?
 
     public init(
         anisetteProvider: any AnisetteProvider,
         clientInfo: String? = nil,
         userAgent: String? = nil,
         xcodeVersion: String = "27.0 (27A5218g)",
-        urlSession: URLSession = .shared
+        urlSession: URLSession = .shared,
+        logHandler: AuthLogHandler? = nil
     ) {
         self.anisetteProvider = anisetteProvider
         self.clientInfo = clientInfo
         self.userAgent = userAgent
         self.xcodeVersion = xcodeVersion
         self.urlSession = urlSession
+        self.logHandler = logHandler
     }
 
     @discardableResult
@@ -188,6 +191,7 @@ public actor TwoFactorTransport {
         accept: String = "application/x-buddyml",
         extraHeaders: [String: String] = [:]
     ) async throws -> (Data, HTTPURLResponse) {
+        logHandler?.record("2FA: \(method) request started")
         let anisette = try await anisetteProvider.fetch(forceRefresh: false)
         let clientInfo = clientInfo ?? GSATransport.fixClientInfo(anisette["X-MMe-Client-Info"])
         let userAgent = userAgent ?? GSATransport.userAgent(for: clientInfo)
@@ -240,6 +244,7 @@ public actor TwoFactorTransport {
         guard let response = response as? HTTPURLResponse else {
             throw TwoFactorTransportError.nonHTTPResponse
         }
+        logHandler?.record("2FA: \(method) request returned HTTP \(response.statusCode)")
         return (data, response)
     }
 

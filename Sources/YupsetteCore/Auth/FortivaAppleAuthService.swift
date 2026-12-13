@@ -20,7 +20,8 @@ public actor FortivaAppleAuthService: AppleAuthService {
     private let sessionStore: any AppleSessionStore
     private let userID: String
     private let deviceID: String
-    private let srpFlow = SrpAuthenticationFlow()
+    private let srpFlow: SrpAuthenticationFlow
+    private let logHandler: AuthLogHandler?
     private var pendingChallenges: [String: PendingChallenge] = [:]
 
     public init(
@@ -29,7 +30,8 @@ public actor FortivaAppleAuthService: AppleAuthService {
         anisetteProvider: any AnisetteProvider,
         sessionStore: any AppleSessionStore,
         userID: String,
-        deviceID: String
+        deviceID: String,
+        logHandler: AuthLogHandler? = nil
     ) {
         self.gsa = gsa
         self.twoFactor = twoFactor
@@ -37,12 +39,15 @@ public actor FortivaAppleAuthService: AppleAuthService {
         self.sessionStore = sessionStore
         self.userID = userID
         self.deviceID = deviceID
+        self.logHandler = logHandler
+        self.srpFlow = SrpAuthenticationFlow(logHandler: logHandler)
     }
 
     public func signIn(_ credentials: AppleIDCredentials) async throws -> AuthFlowResult {
         guard !credentials.appleID.isEmpty, !credentials.password.isEmpty else {
             throw AuthCoreError.invalidCredentials
         }
+        logHandler?.record("Sign-in: credentials present; starting SRP exchange")
         let exchange = try await srpFlow.authenticate(
             using: gsa,
             appleID: credentials.appleID,
@@ -60,6 +65,7 @@ public actor FortivaAppleAuthService: AppleAuthService {
                 appleID: credentials.appleID,
                 password: credentials.password
             )
+            logHandler?.record("Sign-in: two-factor challenge required (\(challenge.method == .sms ? "SMS" : "trusted device"))")
             return .challenge(challenge)
         }
 
@@ -68,6 +74,7 @@ public actor FortivaAppleAuthService: AppleAuthService {
             postSRP: postSRP
         )
         try await sessionStore.save(session)
+        logHandler?.record("Sign-in: session saved to device Keychain")
         return .authenticated
     }
 
@@ -84,6 +91,7 @@ public actor FortivaAppleAuthService: AppleAuthService {
             throw AuthCoreError.challengeRejected
         }
 
+        logHandler?.record("2FA: verifying submitted code")
         if !pending.codeVerified {
             do {
                 switch pending.challenge.method {
@@ -134,6 +142,7 @@ public actor FortivaAppleAuthService: AppleAuthService {
         }
         let session = try await makeSession(appleID: pending.appleID, postSRP: postSRP)
         try await sessionStore.save(session)
+        logHandler?.record("2FA: session saved to device Keychain")
         Self.erase(&pending.password)
         pendingChallenges.removeValue(forKey: challengeID)
         return session
@@ -143,6 +152,7 @@ public actor FortivaAppleAuthService: AppleAuthService {
         guard var pending = pendingChallenges[challengeID] else {
             throw AuthCoreError.challengeRejected
         }
+        logHandler?.record("2FA: looking up trusted phone numbers")
         let phones = try await twoFactor.trustedPhoneNumbers(
             dsid: pending.dsid,
             idmsToken: pending.idmsToken,
@@ -150,6 +160,7 @@ public actor FortivaAppleAuthService: AppleAuthService {
             deviceID: deviceID
         )
         guard let phone = phones.first else { throw TwoFactorTransportError.noTrustedPhone }
+        logHandler?.record("2FA: requesting SMS code")
         try await twoFactor.requestSMS(
             phoneID: phone.id,
             dsid: pending.dsid,

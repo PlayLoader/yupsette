@@ -52,19 +52,22 @@ public actor GSATransport: GSARequesting {
     private var deviceID: String
     private let configuration: GSAConfiguration
     private let urlSession: URLSession
+    private let logHandler: AuthLogHandler?
 
     public init(
         anisetteProvider: any AnisetteProvider,
         userID: String,
         deviceID: String,
         configuration: GSAConfiguration = .init(),
-        urlSession: URLSession = .shared
+        urlSession: URLSession = .shared,
+        logHandler: AuthLogHandler? = nil
     ) {
         self.anisetteProvider = anisetteProvider
         self.userID = userID
         self.deviceID = deviceID
         self.configuration = configuration
         self.urlSession = urlSession
+        self.logHandler = logHandler
     }
 
     public func request(
@@ -79,6 +82,7 @@ public actor GSATransport: GSARequesting {
             throw GSATransportError.invalidEndpoint
         }
 
+        logHandler?.record("GSA \(operation): preparing request")
         let anisette = try await anisetteProvider.fetch(forceRefresh: false)
         if let anisetteDeviceID = anisette["X-Mme-Device-Id"], !anisetteDeviceID.isEmpty {
             deviceID = anisetteDeviceID
@@ -135,6 +139,7 @@ public actor GSATransport: GSARequesting {
             throw GSATransportError.nonHTTPResponse
         }
         Self.logger.info("GSA \(operation, privacy: .public) HTTP status=\(httpResponse.statusCode), content-type=\(httpResponse.value(forHTTPHeaderField: "Content-Type") ?? "unknown", privacy: .public)")
+        logHandler?.record("GSA \(operation): HTTP \(httpResponse.statusCode), response started")
         if httpResponse.statusCode == 429 { throw GSATransportError.rateLimited }
         if (500..<600).contains(httpResponse.statusCode) {
             throw GSATransportError.serverError(httpResponse.statusCode)
@@ -147,6 +152,7 @@ public actor GSATransport: GSARequesting {
             }
             responseData.append(byte)
         }
+        logHandler?.record("GSA \(operation): received \(responseData.count) response bytes")
         let plistData = Self.addPlistWrapperIfNeeded(responseData)
         let rootObject: Any
         do {
@@ -157,6 +163,7 @@ public actor GSATransport: GSARequesting {
             )
         } catch {
             Self.logger.error("GSA \(operation, privacy: .public) response was not a valid plist; bytes=\(responseData.count)")
+            logHandler?.record("GSA \(operation): \(responseData.count) bytes; plist parsing failed")
             if !(200..<300).contains(httpResponse.statusCode) {
                 throw GSATransportError.httpStatus(httpResponse.statusCode)
             }
@@ -202,6 +209,7 @@ public actor GSATransport: GSARequesting {
             }
             result[key] = converted
         }
+        logHandler?.record("GSA \(operation): parsed response keys [\(result.keys.sorted().joined(separator: ", "))]")
         return result
     }
 
