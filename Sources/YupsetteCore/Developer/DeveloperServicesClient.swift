@@ -3,7 +3,7 @@ import Security
 
 /// Reads Apple Developer teams and App IDs, and manages development signing material.
 public actor DeveloperServicesClient {
-    private let transport: DeveloperServicesTransport
+    let transport: DeveloperServicesTransport
 
     public init(
         session: AppleSession,
@@ -47,11 +47,7 @@ public actor DeveloperServicesClient {
             let records = try records(in: response, key: "appIds")
             appIDs += records.compactMap { item in
                 guard let identifier = item.string("identifier"), let name = item.string("name") else { return nil }
-                return DeveloperAppID(
-                    id: item.string("appIdId") ?? item.string("appId"),
-                    bundleIdentifier: identifier,
-                    name: name
-                )
+                return DeveloperAppID(record: item, identifier: identifier, name: name)
             }
             guard records.count == pageSize else { break }
             page += 1
@@ -229,7 +225,7 @@ public actor DeveloperServicesClient {
         return result
     }
 
-    private func records(
+    func records(
         in response: [String: PropertyListValue],
         key: String
     ) throws -> [[String: PropertyListValue]] {
@@ -246,7 +242,7 @@ public actor DeveloperServicesClient {
     }
 }
 
-private extension Dictionary where Key == String, Value == PropertyListValue {
+extension Dictionary where Key == String, Value == PropertyListValue {
     func string(_ key: String) -> String? {
         guard case .string(let value) = self[key] else { return nil }
         return value
@@ -254,6 +250,20 @@ private extension Dictionary where Key == String, Value == PropertyListValue {
 
     func data(_ key: String) -> Data? {
         guard case .data(let value) = self[key] else { return nil }
+        return value
+    }
+
+    func boolean(_ key: String) -> Bool? {
+        switch self[key] {
+        case .boolean(let value): value
+        case .integer(let value): value != 0
+        case .string(let value): ["true", "yes", "1"].contains(value.lowercased())
+        default: nil
+        }
+    }
+
+    func dictionary(_ key: String) -> [String: PropertyListValue]? {
+        guard case .dictionary(let value) = self[key] else { return nil }
         return value
     }
 
