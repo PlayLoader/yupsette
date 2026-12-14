@@ -38,11 +38,17 @@ public struct FortivaPostSRPResponse: Sendable {
     }
 
     public var xcodeAppToken: String? {
+        xcodeAppTokenInfo?.token
+    }
+
+    /// The Xcode token from `spd`, with the expiry Apple sent for it.
+    public var xcodeAppTokenInfo: XcodeAppToken? {
         guard case .dictionary(let tokenMap)? = securePayload["t"],
-              case .dictionary(let tokenInfo)? = tokenMap["com.apple.gs.xcode.auth"] else {
+              case .dictionary(let tokenInfo)? = tokenMap[XcodeAppToken.app],
+              let token = string(in: tokenInfo, keys: ["token"]) else {
             return nil
         }
-        return string(in: tokenInfo, keys: ["token"])
+        return XcodeAppToken(token: token, expiresAt: integer(in: tokenInfo, keys: ["expiry"]).flatMap(XcodeAppToken.date(fromExpiry:)))
     }
 
     private init(status: [String: PropertyListValue], securePayload: [String: PropertyListValue]) {

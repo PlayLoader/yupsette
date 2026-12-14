@@ -57,3 +57,19 @@ final class AuthUtilityTests: XCTestCase {
         }
     }
 }
+
+final class XcodeAppTokenTests: XCTestCase {
+    func testExpiryInMillisecondsAndSeconds() {
+        let expected = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertEqual(XcodeAppToken.date(fromExpiry: 1_800_000_000_000), expected)
+        XCTAssertEqual(XcodeAppToken.date(fromExpiry: 1_800_000_000), expected)
+        XCTAssertNil(XcodeAppToken.date(fromExpiry: 0))
+    }
+
+    func testExpiryFromDecryptedTokenPlist() {
+        let expected = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertEqual(XcodeAppToken.expiry(from: NSNumber(value: 1_800_000_000_000)), expected)
+        XCTAssertEqual(XcodeAppToken.expiry(from: "1800000000000"), expected)
+        XCTAssertNil(XcodeAppToken.expiry(from: nil))
+    }
+}
