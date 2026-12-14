@@ -1,3 +1,4 @@
+import CommonCrypto
 import Foundation
 import XCTest
 @testable import YupsetteCore
@@ -55,6 +56,60 @@ final class AuthUtilityTests: XCTestCase {
         XCTAssertThrowsError(try FortivaPostSRPResponse.decode(response: response, sessionKey: key)) { error in
             XCTAssertEqual(error as? FortivaResponseError, .invalidEncryptedPayload)
         }
+    }
+
+    func testTwoFactorOnlyFromStatus() throws {
+        let noTwoFactor = try postSRP(status: ["hsc": .integer(200)], payload: ["status-code": .integer(409), "au": .string("secondaryAuth"), "authmode": .string("trustedDeviceSecondaryAuth")])
+        XCTAssertFalse(noTwoFactor.requiresTwoFactor)
+
+        let repair = try postSRP(status: ["hsc": .integer(200), "au": .string("repair")])
+        XCTAssertFalse(repair.requiresTwoFactor)
+
+        let device = try postSRP(status: ["hsc": .integer(409), "au": .string("trustedDeviceSecondaryAuth")])
+        XCTAssertTrue(device.requiresTwoFactor)
+        XCTAssertFalse(device.usesSMS)
+
+        let sms = try postSRP(status: ["hsc": .integer(409), "au": .string("secondaryAuth")])
+        XCTAssertTrue(sms.requiresTwoFactor)
+        XCTAssertTrue(sms.usesSMS)
+
+        let pushed = try postSRP(status: ["hsc": .integer(409)])
+        XCTAssertTrue(pushed.requiresTwoFactor)
+        XCTAssertFalse(pushed.usesSMS)
+    }
+
+    private func postSRP(
+        status: [String: PropertyListValue],
+        payload: [String: PropertyListValue] = [:]
+    ) throws -> FortivaPostSRPResponse {
+        let key = Data(repeating: 7, count: 32)
+        var plist: [String: Any] = ["adsid": "1", "GsIdmsToken": "t"]
+        for (name, value) in payload {
+            switch value {
+            case .integer(let number): plist[name] = number
+            case .string(let text): plist[name] = text
+            default: break
+            }
+        }
+        let clear = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+        let encryptionKey = FortivaPostSRPResponse.hmacSHA256(key: key, message: Data("extra data key:".utf8))
+        let iv = FortivaPostSRPResponse.hmacSHA256(key: key, message: Data("extra data iv:".utf8)).prefix(16)
+        var output = [UInt8](repeating: 0, count: clear.count + kCCBlockSizeAES128)
+        var moved = 0
+        let result = encryptionKey.withUnsafeBytes { keyBytes in
+            iv.withUnsafeBytes { ivBytes in
+                clear.withUnsafeBytes { input in
+                    CCCrypt(CCOperation(kCCEncrypt), CCAlgorithm(kCCAlgorithmAES), CCOptions(kCCOptionPKCS7Padding),
+                            keyBytes.baseAddress, encryptionKey.count, ivBytes.baseAddress,
+                            input.baseAddress, clear.count, &output, output.count, &moved)
+                }
+            }
+        }
+        XCTAssertEqual(result, CCCryptorStatus(kCCSuccess))
+        return try FortivaPostSRPResponse.decode(
+            response: ["Status": .dictionary(status), "spd": .data(Data(output.prefix(moved)))],
+            sessionKey: key
+        )
     }
 }
 

@@ -25,17 +25,18 @@ public struct FortivaPostSRPResponse: Sendable {
 
     public var authType: String? {
         string(in: status, keys: ["au"])
-            ?? string(in: securePayload, keys: ["au", "authmode"])
     }
 
     public var requiresTwoFactor: Bool {
-        let statusCode = integer(in: status, keys: ["hsc"])
-        let payloadCode = integer(in: securePayload, keys: ["status-code"])
-        let typeRequiresTwoFactor = [
-            "secondaryAuth", "trustedDeviceSecondaryAuth", "smsSecondaryAuth"
-        ].contains(authType ?? "") || authType?.contains("SecondaryAuth") == true
-        return statusCode == 409 || payloadCode == 409 || typeRequiresTwoFactor
+        guard let authType else { return integer(in: status, keys: ["hsc"]) == 409 }
+        return Self.twoFactorAuthTypes.contains(authType)
     }
+
+    public var usesSMS: Bool {
+        authType == "secondaryAuth" || authType == "smsSecondaryAuth"
+    }
+
+    static let twoFactorAuthTypes: Set<String> = ["trustedDeviceSecondaryAuth", "secondaryAuth", "smsSecondaryAuth"]
 
     public var xcodeAppToken: String? {
         xcodeAppTokenInfo?.token
