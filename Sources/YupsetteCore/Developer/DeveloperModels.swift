@@ -72,6 +72,9 @@ public struct DevelopmentCertificate: Sendable, Equatable, Identifiable {
     public let expirationDate: Date?
     public let status: String?
     public let certificateDER: Data?
+    /// The machine name sent with the CSR, which identifies the app or computer that requested it.
+    public let machineName: String?
+    public let machineID: String?
 
     public init(
         id: String,
@@ -79,7 +82,9 @@ public struct DevelopmentCertificate: Sendable, Equatable, Identifiable {
         serialNumber: String? = nil,
         expirationDate: Date? = nil,
         status: String? = nil,
-        certificateDER: Data? = nil
+        certificateDER: Data? = nil,
+        machineName: String? = nil,
+        machineID: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -87,6 +92,8 @@ public struct DevelopmentCertificate: Sendable, Equatable, Identifiable {
         self.expirationDate = expirationDate
         self.status = status
         self.certificateDER = certificateDER
+        self.machineName = machineName
+        self.machineID = machineID
     }
 }
 

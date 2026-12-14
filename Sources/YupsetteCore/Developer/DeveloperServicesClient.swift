@@ -73,7 +73,9 @@ public actor DeveloperServicesClient {
                 serialNumber: item.string("serialNumber"),
                 expirationDate: item.date("expirationDate"),
                 status: item.string("status"),
-                certificateDER: item.data("certContent")
+                certificateDER: item.data("certContent"),
+                machineName: item.string("machineName"),
+                machineID: item.string("machineId")
             )
         }
     }
@@ -129,6 +131,20 @@ public actor DeveloperServicesClient {
             )
         }
         return DevelopmentCertificateBundle(certificate: certificate, privateKeyDER: request.privateKeyDER)
+    }
+
+    /// Revokes a development certificate. Apps signed with it stop launching, so only revoke
+    /// certificates your app created or that the user chose.
+    public func revokeDevelopmentCertificate(_ certificate: DevelopmentCertificate, teamID: String) async throws {
+        guard let serialNumber = certificate.serialNumber, !serialNumber.isEmpty else {
+            throw DeveloperCoreError.malformedResponse("Certificate \(certificate.id) has no serial number")
+        }
+        _ = try await transport.requestPlist(
+            action: "ios/revokeDevelopmentCert.action",
+            parameters: ["serialNumber": .string(serialNumber)],
+            requiresTeam: true,
+            teamID: teamID
+        )
     }
 
     public func downloadProvisioningProfile(

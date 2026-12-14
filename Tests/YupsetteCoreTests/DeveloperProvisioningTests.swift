@@ -131,6 +131,35 @@ final class DeveloperProvisioningTests: XCTestCase {
         }
     }
 
+    func testCertificatesReportMachineAndRevokeBySerial() async throws {
+        PortalStub.responses["ios/listAllDevelopmentCerts.action"] = [
+            "resultCode": 0,
+            "certificates": [
+                ["certificateId": "C1", "serialNumber": "ABC123", "machineName": "PlayLoader", "machineId": "M1"],
+                ["certificateId": "C2", "serialNumber": "DEF456", "machineName": "Mac"]
+            ]
+        ]
+        PortalStub.responses["ios/revokeDevelopmentCert.action"] = ["resultCode": 0]
+
+        let developer = client()
+        let certificates = try await developer.listDevelopmentCertificates(teamID: "TEAM123456")
+        XCTAssertEqual(certificates.map(\.machineName), ["PlayLoader", "Mac"])
+        XCTAssertEqual(certificates.first?.machineID, "M1")
+
+        try await developer.revokeDevelopmentCertificate(certificates[0], teamID: "TEAM123456")
+        XCTAssertEqual(PortalStub.actions.last, "ios/revokeDevelopmentCert.action")
+        XCTAssertEqual(PortalStub.bodies.last?["serialNumber"] as? String, "ABC123")
+    }
+
+    func testRevokeWithoutSerialIsRejectedLocally() async throws {
+        do {
+            try await client().revokeDevelopmentCertificate(DevelopmentCertificate(id: "C1"), teamID: "TEAM123456")
+            XCTFail("expected an error")
+        } catch {
+            XCTAssertTrue(PortalStub.actions.isEmpty)
+        }
+    }
+
     private func client() -> DeveloperServicesClient {
         DeveloperServicesClient(
             session: AppleSession(
