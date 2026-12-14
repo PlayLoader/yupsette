@@ -218,8 +218,7 @@ public actor FortivaAppleAuthService: AppleAuthService {
         guard let dsid = postSRP.dsid, let idmsToken = postSRP.idmsToken else {
             throw AuthCoreError.malformedResponse("2FA response missing identity tokens")
         }
-        let authType = postSRP.authType ?? "trustedDeviceSecondaryAuth"
-        let method: AuthChallenge.Method = authType == "smsSecondaryAuth" ? .sms : .trustedDevice
+        let method: AuthChallenge.Method = postSRP.usesSMS ? .sms : .trustedDevice
         let challengeID = UUID().uuidString
         var phoneID: Int64?
         var maskedDestination: String?
