@@ -283,17 +283,19 @@ public actor FortivaAppleAuthService: AppleAuthService {
         guard let dsid = postSRP.dsid, !dsid.isEmpty else {
             throw AuthCoreError.malformedResponse("SRP response missing DSID")
         }
-        let token = try await srpFlow.xcodeAppToken(using: gsa, postSRP: postSRP)
+        let token = try await srpFlow.xcodeAppTokenInfo(using: gsa, postSRP: postSRP)
         let now = Date.now
+        let fallback = now.addingTimeInterval(7 * 24 * 60 * 60)
+        let expiresAt = token.expiresAt.flatMap { $0 > now ? $0 : nil } ?? fallback
         let anisette = try? await anisetteProvider.fetch(forceRefresh: false)
         return AppleSession(
             appleID: appleID,
             dsid: dsid,
-            sessionToken: token,
+            sessionToken: token.token,
             userID: userID,
             deviceID: deviceID,
             createdAt: now,
-            expiresAt: now.addingTimeInterval(7 * 24 * 60 * 60),
+            expiresAt: expiresAt,
             tokenIssuedAt: now,
             anisetteHeaders: anisette
         )

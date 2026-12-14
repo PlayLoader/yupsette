@@ -140,7 +140,15 @@ public struct SrpAuthenticationFlow: Sendable {
         using gsa: any GSARequesting,
         postSRP: FortivaPostSRPResponse
     ) async throws -> String {
-        if let token = postSRP.xcodeAppToken { return token }
+        try await xcodeAppTokenInfo(using: gsa, postSRP: postSRP).token
+    }
+
+    /// Like `xcodeAppToken`, but also returns the expiry Apple sent.
+    public func xcodeAppTokenInfo(
+        using gsa: any GSARequesting,
+        postSRP: FortivaPostSRPResponse
+    ) async throws -> XcodeAppToken {
+        if let token = postSRP.xcodeAppTokenInfo { return token }
 
         guard let dsid = postSRP.dsid,
               let idmsToken = postSRP.idmsToken,
@@ -150,7 +158,7 @@ public struct SrpAuthenticationFlow: Sendable {
             throw SrpAuthenticationError.missingAppTokenMaterial
         }
 
-        let app = "com.apple.gs.xcode.auth"
+        let app = XcodeAppToken.app
         var checksumInput = Data("apptokens".utf8)
         checksumInput.append(Data(dsid.utf8))
         checksumInput.append(Data(app.utf8))
@@ -187,7 +195,7 @@ public struct SrpAuthenticationFlow: Sendable {
               !token.isEmpty else {
             throw SrpAuthenticationError.appTokenMissing
         }
-        return token
+        return XcodeAppToken(token: token, expiresAt: XcodeAppToken.expiry(from: appInfo["expiry"]))
     }
 
     private func requiredString(_ value: PropertyListValue?, field: String) throws -> String {
