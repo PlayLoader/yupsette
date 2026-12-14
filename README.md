@@ -2,7 +2,7 @@
 
 Swift package for Yupsette's Apple ID authentication and Apple Developer Services APIs, based on [Fortiva](https://github.com/lekhanh9/fortiva).
 
-The auth side includes SRP, GSA response handling, Xcode app tokens, trusted-device/SMS challenges, and Keychain session storage. The Developer Services client can list teams and App IDs, list and request development certificates, fetch an issued certificate, and download a team provisioning profile. Team IDs and App IDs are read from Apple; this package does not create either one. Device registration and other Developer Services operations are not implemented yet.
+The auth side includes SRP, GSA response handling, Xcode app tokens, trusted-device/SMS challenges, and Keychain session storage. The Developer Services client can list teams, register devices, create and update App IDs, manage app groups, list and request development certificates, fetch an issued certificate, and download a team provisioning profile.
 
 The package supports iOS 15 and macOS 13 or later. GitHub Actions resolves dependencies, runs the package tests, and builds the release configuration on macOS. CI does not make live requests to Apple authentication or Developer Services endpoints.
 
@@ -49,6 +49,29 @@ let profile = try await developer.downloadProvisioningProfile(
     appID: appIDs[0],
     teamID: team.id
 )
+```
+
+To provision an app for a device, register the device, create the App ID, and turn on any capabilities it needs before downloading the profile. Each call goes to Apple once; free accounts have weekly App ID limits, so reuse existing App IDs where possible:
+
+```swift
+let device = try await developer.ensureDevice(name: "iPad", udid: udid, teamID: team.id)
+var appID = try await developer.addAppID(
+    bundleIdentifier: "com.example.app.\(team.id)",
+    name: "Example",
+    teamID: team.id
+)
+appID = try await developer.updateAppID(
+    appID,
+    features: [DeveloperFeature.appGroups: .boolean(true)],
+    teamID: team.id
+)
+let group = try await developer.addAppGroup(
+    identifier: "group.com.example.app.\(team.id)",
+    name: "Example",
+    teamID: team.id
+)
+try await developer.assignAppGroups([group], to: appID, teamID: team.id)
+let profile = try await developer.downloadProvisioningProfile(appID: appID, teamID: team.id)
 ```
 
 To request a development certificate, the client creates an RSA key pair and CSR locally and submits the CSR to Apple. Keep the returned private key in secure, caller-managed storage; it is not persisted by the library. Once Apple has issued the certificate, fetch it using the same request value:
