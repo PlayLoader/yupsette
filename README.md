@@ -1,5 +1,8 @@
 # Yupsette Core
 
+## Note: This has been deprecated and therefore archived as we move to [StosSign](https://github.com/stossy11/StosSign).
+**We do this because StosSign is better polished and maintaining a whole anisette library is difficult :)**
+
 Swift package for Yupsette's Apple ID authentication and Apple Developer Services APIs, based on [Fortiva](https://github.com/lekhanh9/fortiva).
 
 The auth side includes SRP, GSA response handling, Xcode app tokens, trusted-device/SMS challenges, and Keychain session storage. The Developer Services client can list teams, register devices, create and update App IDs, manage app groups, list and request development certificates, fetch an issued certificate, and download a team provisioning profile.
